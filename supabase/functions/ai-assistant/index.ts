@@ -35,12 +35,43 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { task, payload } = await req.json();
+    const { task, payload } = await req.json().catch(() => ({}));
+    if (!task) {
+      return new Response(JSON.stringify({ error: "Missing task" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400,
+      });
+    }
+
+    // 1. Direct integration with custom MedSphere AI Agent (RAG & safety pipeline)
+    const customAgentUrl = Deno.env.get("MEDSPHERE_AI_AGENT_URL");
+    const customAgentKey = Deno.env.get("MEDSPHERE_AI_AGENT_KEY");
+
+    if (customAgentUrl) {
+      const agentRes = await fetch(customAgentUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(customAgentKey ? { Authorization: `Bearer ${customAgentKey}` } : {}),
+          "X-User-Id": user.id,
+        },
+        body: JSON.stringify({ task, payload, userId: user.id }),
+      });
+
+      if (agentRes.ok) {
+        const agentData = await agentRes.text();
+        return new Response(agentData, {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      console.warn("Custom MedSphere AI Agent returned non-200. Falling back to local triage pipeline.", agentRes.status);
+    }
+
+    // 2. Local fallback pipeline using Gemini with medical safety guardrails
     const apiKey = Deno.env.get("AI_API_KEY");
-    
     if (!apiKey) {
       return new Response(
-        JSON.stringify({ error: "AI API key not configured" }),
+        JSON.stringify({ error: "AI service not configured (neither custom agent nor API key present)" }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 500 }
       );
     }
@@ -58,10 +89,10 @@ CRITICAL RULES:
 5. DO NOT fabricate citations, false diagnoses, or unsubstantiated claims. Base responses on established medical triage protocols.
 6. Output in JSON format with fields: "guidance" (markdown string), "confidence" (High, Medium, or Low), and "disclaimer" (boolean true).`;
       
-      const symptoms = String(payload.symptoms || '').substring(0, 500);
-      const duration = String(payload.duration || '').substring(0, 100);
-      const severity = String(payload.severity || '').substring(0, 100);
-      const history = String(payload.history || 'None').substring(0, 500);
+      const symptoms = String(payload?.symptoms || '').substring(0, 500);
+      const duration = String(payload?.duration || '').substring(0, 100);
+      const severity = String(payload?.severity || '').substring(0, 100);
+      const history = String(payload?.history || 'None').substring(0, 500);
 
       userPrompt = `User is experiencing the following:
 Symptoms: ${symptoms}
@@ -72,13 +103,13 @@ Please provide guidance as JSON.`;
     } else if (task === "summarize_timeline") {
       systemInstruction = `You are a medical record summarizer. You take a list of chronological medical events and summarize them into a concise, easy-to-read chronological overview for a doctor.
 Output in JSON format with a single field: "summary" (markdown string).`;
-      userPrompt = `Please summarize the following patient history:\n${JSON.stringify(payload.records, null, 2)}`;
+      userPrompt = `Please summarize the following patient history:\n${JSON.stringify(payload?.records ?? [], null, 2)}`;
     } else if (task === "forecast_demand") {
       systemInstruction = `You are a healthcare logistics AI. Analyze the historical usage data and predict demand for the next 7 days.
 Output in JSON format with fields: "forecast" (markdown string explaining the trend) and "confidence" (High, Medium, or Low).`;
-      userPrompt = `Historical data: ${JSON.stringify(payload.history, null, 2)}\nProvide the forecast.`;
+      userPrompt = `Historical data: ${JSON.stringify(payload?.history ?? [], null, 2)}\nProvide the forecast.`;
     } else if (task === "research_insights") {
-      if (!Array.isArray(payload.cohort) || payload.cohort.length > 500) {
+      if (!Array.isArray(payload?.cohort) || payload.cohort.length > 500) {
         throw new Error("A cohort array with at most 500 aggregate rows is required");
       }
       systemInstruction = `You are a public-health research assistant. Analyze only the supplied aggregate cohort rows. Never infer individual patient details or claim causation. Clearly qualify uncertainty.
@@ -89,10 +120,13 @@ Return a JSON array of at most four objects with fields: "title" (string), "summ
     }
 
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemInstruction }] },
           contents: [{ parts: [{ text: userPrompt }] }],

@@ -62,7 +62,7 @@ export default function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <DevRoleSwitcher />
+          {import.meta.env.DEV && <DevRoleSwitcher />}
           <Suspense fallback={<FullPageLoader />}>
             <Routes>
               <Route path="/" element={<Landing />} />

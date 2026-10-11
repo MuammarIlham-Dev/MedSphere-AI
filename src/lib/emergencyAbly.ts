@@ -7,11 +7,31 @@ let realtime: Ably.Realtime | null = null;
 export function getEmergencyAbly(): Ably.Realtime {
   if (realtime) return realtime;
   realtime = new Ably.Realtime({
-    authUrl: `${env.supabaseUrl}/functions/v1/emergency-ably-token`,
-    authMethod: 'POST',
     authCallback: async (_, cb) => {
-      const { data } = await supabase.auth.getSession();
-      cb(null, data.session?.access_token ?? '');
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) {
+          cb('Unauthenticated for Emergency Ably session', null);
+          return;
+        }
+        const res = await fetch(`${env.supabaseUrl}/functions/v1/emergency-ably-token`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          cb(`Emergency Ably token request failed: ${res.status} ${errText}`, null);
+          return;
+        }
+        const tokenRequest = await res.json();
+        cb(null, tokenRequest);
+      } catch (err: any) {
+        cb(err instanceof Error ? err.message : String(err), null);
+      }
     },
     autoConnect: true,
     disconnectedRetryTimeout: 3_000,

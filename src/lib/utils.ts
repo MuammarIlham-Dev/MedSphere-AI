@@ -25,7 +25,12 @@ export const initials = (name: string) =>
   name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
 /** Build bookable slots for a date from schedules minus taken start-times. */
-export function generateSlots(schedules: DoctorSchedule[], taken: string[], dateInput: Date | string): TimeSlot[] {
+export function generateSlots(
+  schedules: DoctorSchedule[],
+  taken: string[],
+  dateInput: Date | string,
+  timezoneOffset: string = '+06:00',
+): TimeSlot[] {
   const dateISO = typeof dateInput === 'string' ? dateInput : dateInput.toISOString().split('T')[0];
   const [year, month, day] = dateISO!.split('-').map(Number);
   const d = new Date(year!, month! - 1, day!, 12, 0, 0);
@@ -36,8 +41,8 @@ export function generateSlots(schedules: DoctorSchedule[], taken: string[], date
     const [sh, sm] = s.start_time.split(':').map(Number);
     const [eh, em] = s.end_time.split(':').map(Number);
     
-    let cursorTime = new Date(`${dateISO}T${sh?.toString().padStart(2, '0')}:${sm?.toString().padStart(2, '0')}:00+06:00`).getTime();
-    const endTime = new Date(`${dateISO}T${eh?.toString().padStart(2, '0')}:${em?.toString().padStart(2, '0')}:00+06:00`).getTime();
+    let cursorTime = new Date(`${dateISO}T${sh?.toString().padStart(2, '0')}:${sm?.toString().padStart(2, '0')}:00${timezoneOffset}`).getTime();
+    const endTime = new Date(`${dateISO}T${eh?.toString().padStart(2, '0')}:${em?.toString().padStart(2, '0')}:00${timezoneOffset}`).getTime();
 
     while (cursorTime < endTime) {
       const slotEnd = cursorTime + s.slot_minutes * 60_000;

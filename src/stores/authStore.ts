@@ -65,6 +65,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
+    if (import.meta.env.DEV && localStorage.getItem('dev_bypass') === '1') {
+      localStorage.removeItem('dev_bypass');
+      localStorage.removeItem('dev_role');
+    }
     await supabase.auth.signOut();
     closeAbly();
     closeBloodAbly();

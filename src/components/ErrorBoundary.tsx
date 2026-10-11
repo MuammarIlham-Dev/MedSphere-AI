@@ -1,12 +1,12 @@
 import { Button } from '@/components/ui/Button';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { logger } from '@/lib/logger';
 
 export class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
   static getDerivedStateFromError() { return { hasError: true }; }
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // Hook Sentry/monitoring here.
-    console.error('UI error boundary:', error, info.componentStack);
+    logger.error('UI uncaught runtime error in ErrorBoundary', error, { componentStack: info.componentStack });
   }
   render() {
     if (this.state.hasError) {

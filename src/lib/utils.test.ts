@@ -42,10 +42,8 @@ describe('utils', () => {
   describe('generateSlots', () => {
     beforeEach(() => {
       vi.useFakeTimers();
-      // Set system time to very early so 10:00 local is always in the future
-      const early = new Date();
-      early.setHours(0, 0, 0, 0);
-      vi.setSystemTime(early);
+      // Anchor system time to midnight of the target test date so 10:00 is always in the future
+      vi.setSystemTime(new Date('2026-10-04T00:00:00+06:00'));
     });
 
     afterEach(() => {

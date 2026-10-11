@@ -13,10 +13,9 @@ export function useUpdateProfile() {
       const currentProfile = useAuthStore.getState().profile;
       if (!currentProfile) throw new Error('Not signed in');
 
-      // If in dev bypass, just update the local store directly and pretend it worked
+      // If in dev bypass during local testing, update local store directly
       if (import.meta.env.DEV && localStorage.getItem('dev_bypass') === '1') {
-        // We simulate a network delay
-        await new Promise(r => setTimeout(r, 500));
+        await new Promise(r => setTimeout(r, 400));
         useAuthStore.setState({ profile: { ...currentProfile, ...data } as Profile });
         return { ...currentProfile, ...data } as Profile;
       }

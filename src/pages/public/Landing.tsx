@@ -9,6 +9,7 @@ import {
   IoShieldCheckmarkOutline, IoSparklesOutline, IoStatsChartOutline,
   IoVideocamOutline, IoWarningOutline, IoWaterOutline,
 } from 'react-icons/io5';
+import type { IconType } from 'react-icons';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
@@ -192,13 +193,13 @@ export default function Landing() {
                     </div>
 
                     <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                      {[
+                      {([
                         [IoMedicalOutline, 'Find a doctor', '/app/directory'],
                         [IoBusinessOutline, 'Find a hospital', '/app/directory'],
                         [IoCalendarOutline, 'Book appointment', '/app/appointments'],
                         [IoBedOutline, 'Find a bed', '/app/bed-booking'],
-                      ].map(([Icon, label, to]) => (
-                        <Link key={String(label)} to={String(to)} className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.03] p-3.5 transition hover:-translate-y-0.5 hover:bg-white/[.07]">
+                      ] as Array<[IconType, string, string]>).map(([Icon, label, to]) => (
+                        <Link key={label} to={to} className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.03] p-3.5 transition hover:-translate-y-0.5 hover:bg-white/[.07]">
                           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500/15 text-brand-300"><Icon className="h-5 w-5" /></div>
                           <span className="text-sm font-semibold">{label}</span>
                           <IoChevronForwardOutline className="ml-auto h-4 w-4 text-slate-500 transition group-hover:translate-x-0.5" />
@@ -311,18 +312,18 @@ export default function Landing() {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                {[
+                {([
                   [IoPulseOutline, 'Emergency SOS', 'Start the emergency pathway and move into dispatch, responder and hospital coordination.', '/app/emergency', 'danger'],
                   [IoCarOutline, 'Ambulance response', 'Support driver and operator workflows around an active emergency journey.', '/app/emergency', 'brand'],
                   [IoWaterOutline, 'Blood network', 'Connect donor registration, live lifesaving requests and authorized fulfillment workflows.', '/app/blood-network', 'rose'],
                   [IoBodyOutline, 'Organ coordination', 'Support registry and coordinator-led matching across the organ network.', '/app/organ-registry', 'amber'],
                   [IoBedOutline, 'Hospital capacity', 'Make citizen-visible bed availability and booking requests easier to reach.', '/app/bed-booking', 'cyan'],
                   [IoLocationOutline, 'Location-aware response', 'Use the response journey to keep patient location and destination context together.', '/app/emergency', 'indigo'],
-                ].map(([Icon, title, text, to, tone], i) => (
-                  <Link key={String(title)} to={String(to)} className="group">
+                ] as Array<[IconType, string, string, string, string]>).map(([Icon, title, text, to, tone], i) => (
+                  <Link key={title} to={to} className="group">
                     <Card className={`h-full p-5 transition hover:-translate-y-1 hover:shadow-xl ${i === 0 ? 'border-red-200 bg-red-50/50 dark:border-red-900/30 dark:bg-red-950/15' : ''}`}>
                       <div className="flex items-start justify-between gap-4">
-                        <IconBox icon={Icon} tone={String(tone)} />
+                        <IconBox icon={Icon} tone={tone} />
                         <IoArrowForwardOutline className="mt-1 h-4 w-4 text-slate-300 transition group-hover:translate-x-1 dark:text-slate-600" />
                       </div>
                       <h3 className="mt-5 font-extrabold">{title}</h3>
@@ -346,13 +347,13 @@ export default function Landing() {
                   The AI layer is positioned as a safety-oriented assistant around the healthcare network: helping users navigate information, understand context and prepare for professional care.
                 </p>
                 <div className="mt-7 grid gap-3 sm:grid-cols-2">
-                  {[
+                  {([
                     ['RAG-based knowledge', IoDocumentTextOutline],
                     ['Safety-first answers', IoShieldCheckmarkOutline],
                     ['Human oversight', IoPeopleOutline],
                     ['Care navigation', IoArrowForwardOutline],
-                  ].map(([label, Icon]) => (
-                    <div key={String(label)} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.045] p-4">
+                  ] as Array<[string, IconType]>).map(([label, Icon]) => (
+                    <div key={label} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.045] p-4">
                       <Icon className="h-5 w-5 text-cyan-300" />
                       <span className="text-sm font-semibold">{label}</span>
                     </div>
@@ -413,12 +414,12 @@ export default function Landing() {
                   <Badge tone="brand">Connected operations</Badge>
                   <h3 className="mt-4 text-2xl font-black tracking-tight sm:text-3xl">Care can move between people without becoming fragmented.</h3>
                   <div className="mt-7 grid gap-3 sm:grid-cols-3">
-                    {[
+                    {([
                       [IoCalendarOutline, 'Appointments', 'Schedule → consult → follow-up'],
                       [IoDocumentTextOutline, 'Records', 'Capture → access → continue care'],
                       [IoBusinessOutline, 'Facilities', 'Beds → queue → operations'],
-                    ].map(([Icon, title, text]) => (
-                      <div key={String(title)} className="rounded-2xl border border-slate-200 p-4 dark:border-white/10">
+                    ] as Array<[IconType, string, string]>).map(([Icon, title, text]) => (
+                      <div key={title} className="rounded-2xl border border-slate-200 p-4 dark:border-white/10">
                         <Icon className="h-5 w-5 text-brand-600" />
                         <p className="mt-3 text-sm font-extrabold">{title}</p>
                         <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{text}</p>

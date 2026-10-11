@@ -46,6 +46,9 @@ export default defineConfig({
     }),
   ],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  define: {
+    'import.meta.env.VITE_SUPABASE_DB_URL': JSON.stringify(undefined),
+  },
   build: {
     target: 'es2022',
     cssCodeSplit: true,

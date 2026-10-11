@@ -124,17 +124,17 @@ export const doctorService = {
     })) as unknown as DoctorCard[];
   },
 
-  async slots(doctorId: string, dateISO: string): Promise<TimeSlot[]> {
+  async slots(doctorId: string, dateISO: string, timezoneOffset: string = '+06:00'): Promise<TimeSlot[]> {
     const schedules = await unwrap<DoctorSchedule[]>(
       supabase.from('doctor_schedules').select('*').eq('doctor_id', doctorId).eq('is_active', true),
     );
-    const dayStartISO = `${dateISO}T00:00:00+06:00`;
-    const dayEndISO = `${dateISO}T23:59:59+06:00`;
+    const dayStartISO = `${dateISO}T00:00:00${timezoneOffset}`;
+    const dayEndISO = `${dateISO}T23:59:59${timezoneOffset}`;
     const booked = await unwrap<Array<{ scheduled_at: string }>>(
       supabase.from('appointments').select('scheduled_at').eq('doctor_id', doctorId)
         .gte('scheduled_at', dayStartISO).lte('scheduled_at', dayEndISO)
         .not('status', 'in', '("cancelled","no_show")'),
     );
-    return generateSlots(schedules, booked.map((b) => b.scheduled_at), dateISO);
+    return generateSlots(schedules, booked.map((b) => b.scheduled_at), dateISO, timezoneOffset);
   },
 };

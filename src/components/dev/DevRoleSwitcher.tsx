@@ -22,12 +22,16 @@ function getStoredRole(): Role {
   return (localStorage.getItem('dev_role') as Role | null) ?? 'citizen';
 }
 
-/** Floating DEV BYPASS panel — shown only in development builds */
+/** Floating DEV BYPASS panel — shown only during local development testing */
 export function DevRoleSwitcher() {
   const [role, setRole] = useState<Role>(getStoredRole);
   const [open, setOpen] = useState(false);
   const { init } = useAuthStore();
   const bypassed = localStorage.getItem('dev_bypass') === '1';
+
+  if (!import.meta.env.DEV) {
+    return null;
+  }
 
   const activate = async (r: Role) => {
     localStorage.setItem('dev_bypass', '1');
@@ -113,7 +117,7 @@ export function DevRoleSwitcher() {
       </div>
 
       <p className="mt-3 text-[10px] text-slate-400 text-center">
-        Only visible in <code className="font-mono">npm run dev</code>
+        Only active during local testing (<code className="font-mono">npm run dev</code>)
       </p>
     </div>
   );

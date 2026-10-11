@@ -8,11 +8,31 @@ let realtime: Ably.Realtime | null = null;
 export function getAbly(): Ably.Realtime {
   if (realtime) return realtime;
   realtime = new Ably.Realtime({
-    authUrl: env.ablyAuthUrl,
-    authMethod: 'POST',
     authCallback: async (_, cb) => {
-      const { data } = await supabase.auth.getSession();
-      cb(null, data.session?.access_token ?? '');
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) {
+          cb('Unauthenticated for Ably session', null);
+          return;
+        }
+        const res = await fetch(env.ablyAuthUrl, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          cb(`Ably token request failed: ${res.status} ${errText}`, null);
+          return;
+        }
+        const tokenRequest = await res.json();
+        cb(null, tokenRequest);
+      } catch (err: any) {
+        cb(err instanceof Error ? err.message : String(err), null);
+      }
     },
     autoConnect: true,
     // Connection recovery: Ably resumes streams for up to 2 min after drops.

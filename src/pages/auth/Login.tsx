@@ -123,6 +123,39 @@ export default function Login() {
             <p className="mt-5 text-center text-sm text-slate-500">
               New here? <Link to="/register" className="font-medium text-brand-600 hover:underline">Create an account</Link>
             </p>
+
+            {import.meta.env.DEV && (
+              <div className="mt-5 rounded-xl border border-amber-300/80 bg-amber-50/70 p-3 dark:border-amber-700/60 dark:bg-amber-950/30">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">⚡ Local Dev Quick Logins</span>
+                  <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">Dev only</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {[
+                    { role: 'citizen', label: '🧑 Citizen' },
+                    { role: 'doctor', label: '👨‍⚕️ Doctor' },
+                    { role: 'hospital', label: '🏥 Hospital' },
+                    { role: 'emergency_operator', label: '🚨 Operator' },
+                    { role: 'ambulance_driver', label: '🚑 Ambulance' },
+                    { role: 'admin', label: '🛡️ Admin' },
+                  ].map((item) => (
+                    <button
+                      key={item.role}
+                      type="button"
+                      onClick={async () => {
+                        localStorage.setItem('dev_bypass', '1');
+                        localStorage.setItem('dev_role', item.role);
+                        await init();
+                        void navigate('/app', { replace: true });
+                      }}
+                      className="rounded-lg border border-amber-200 bg-white/90 px-2 py-1.5 text-xs font-medium text-amber-900 shadow-sm transition hover:bg-amber-100 dark:border-amber-800/80 dark:bg-slate-900 dark:text-amber-200"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
       </Card>

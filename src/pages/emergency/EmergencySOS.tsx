@@ -1,9 +1,14 @@
 import { Card, CardHeader } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
 import { EmptyState, PageHeader } from '@/components/ui/KpiCard';
 import { PageTransition } from '@/components/transitions/PageTransition';
 import { cn } from '@/lib/utils';
-import { useEffect, useState } from 'react';
-import { IoMedkitOutline, IoNavigateOutline, IoCheckmarkCircle, IoLocationOutline, IoFlameOutline, IoCarOutline, IoShieldCheckmarkOutline } from 'react-icons/io5';
+import { useEffect, useRef, useState } from 'react';
+import {
+  IoMedkitOutline, IoNavigateOutline, IoCheckmarkCircle, IoLocationOutline,
+  IoFlameOutline, IoCarOutline, IoShieldCheckmarkOutline, IoPulseOutline, IoWarningOutline,
+} from 'react-icons/io5';
 import { useSOS, useActiveEmergency, useAmbulanceTrack } from '@/hooks/queries/useEmergencyQueries';
 import { useMyEmergencyAgencyResponse } from '@/hooks/queries/useEmergencyAgencyQueries';
 import { useAuthStore } from '@/stores/authStore';
@@ -28,12 +33,21 @@ export default function EmergencySOS() {
   const [scenario, setScenario] = useState<(typeof SCENARIOS)[number]['value']>('medical');
   const [now, setNow] = useState(() => Date.now());
 
+  // Guardian AI: Journey Dead-Man's Switch & Impact / Crash Detection
+  const [guardianActive, setGuardianActive] = useState(false);
+  const [journeyMinutes, setJourneyMinutes] = useState(15);
+  const [journeySecondsLeft, setJourneySecondsLeft] = useState<number | null>(null);
+  const [crashCountdown, setCrashCountdown] = useState<number | null>(null);
+  const [lastGForce, setLastGForce] = useState<number>(1.0);
+  const triggeredRef = useRef(false);
+
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  const trigger = () => {
+  const triggerWithScenario = (overrideScenario?: (typeof SCENARIOS)[number]['value']) => {
+    const activeScenario = overrideScenario ?? scenario;
     if (emergency) return toast('info', 'You already have an active emergency');
     if (!('geolocation' in navigator)) return toast('error', 'Geolocation unavailable on this device');
 
@@ -42,13 +56,13 @@ export default function EmergencySOS() {
         {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          type: scenario,
+          type: activeScenario,
           city: profile?.city ?? undefined,
         },
         {
           onSuccess: () => toast(
             'success',
-            scenario.charAt(0).toUpperCase() + scenario.slice(1) + ' SOS sent — emergency response has been alerted',
+            activeScenario.charAt(0).toUpperCase() + activeScenario.slice(1) + ' SOS sent — emergency response has been alerted',
           ),
         },
       ),
@@ -56,6 +70,53 @@ export default function EmergencySOS() {
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 2_000 },
     );
   };
+
+  // DeviceMotion high-G impact telemetry listener when Guardian AI is armed
+  useEffect(() => {
+    if (!guardianActive || emergency) return;
+    const onMotion = (event: DeviceMotionEvent) => {
+      const acc = event.accelerationIncludingGravity;
+      if (!acc || acc.x == null || acc.y == null || acc.z == null) return;
+      const totalAccel = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
+      const gForce = Number((totalAccel / 9.81).toFixed(2));
+      setLastGForce(gForce);
+      if (gForce >= 3.8 && crashCountdown === null) {
+        setScenario('accident');
+        setCrashCountdown(10);
+      }
+    };
+    window.addEventListener('devicemotion', onMotion);
+    return () => window.removeEventListener('devicemotion', onMotion);
+  }, [guardianActive, emergency, crashCountdown]);
+
+  // Journey Mode countdown timer
+  useEffect(() => {
+    if (!guardianActive || journeySecondsLeft === null || emergency) return;
+    if (journeySecondsLeft <= 0) {
+      if (!triggeredRef.current) {
+        triggeredRef.current = true;
+        setGuardianActive(false);
+        setJourneySecondsLeft(null);
+        triggerWithScenario(scenario);
+      }
+      return;
+    }
+    const id = window.setTimeout(() => setJourneySecondsLeft((s) => (s != null ? s - 1 : null)), 1000);
+    return () => window.clearTimeout(id);
+  }, [guardianActive, journeySecondsLeft, emergency]);
+
+  // Crash Detection 10-second cancellation window
+  useEffect(() => {
+    if (crashCountdown === null || emergency) return;
+    if (crashCountdown <= 0) {
+      setCrashCountdown(null);
+      setGuardianActive(false);
+      triggerWithScenario('accident');
+      return;
+    }
+    const id = window.setTimeout(() => setCrashCountdown((c) => (c != null ? c - 1 : null)), 1000);
+    return () => window.clearTimeout(id);
+  }, [crashCountdown, emergency]);
 
   const currentStep = emergency ? STEPS.indexOf(emergency.status as (typeof STEPS)[number]) : -1;
   const locationAge = ambulanceLocation
@@ -66,7 +127,7 @@ export default function EmergencySOS() {
 
   return (
     <PageTransition>
-      <PageHeader title="Emergency SOS" subtitle="One-action emergency reporting with location-aware response routing." />
+      <PageHeader title="Emergency SOS & Guardian AI" subtitle="One-action emergency reporting, autonomous journey safety timer, and impact telemetry." />
 
       {!emergency && (
         <Card className="mb-6">
@@ -106,13 +167,118 @@ export default function EmergencySOS() {
         </Card>
       )}
 
+      {!emergency && (
+        <Card className="mb-6 border-brand-200/80 dark:border-brand-900/60">
+          <CardHeader
+            title="Guardian AI — Proactive Journey & Impact Protection"
+            subtitle="Monitors accelerometer G-force telemetry and runs a dead-man's safety check-in timer while you travel."
+            action={<Badge tone={guardianActive ? 'success' : 'neutral'}>{guardianActive ? 'ARMED' : 'STANDBY'}</Badge>}
+          />
+          <div className="grid gap-4 p-5 lg:grid-cols-[1.2fr_0.8fr]">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                  Check-in timer (minutes):
+                  <select
+                    value={journeyMinutes}
+                    disabled={guardianActive}
+                    onChange={(e) => setJourneyMinutes(Number(e.target.value))}
+                    className="ml-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm dark:border-white/15 dark:bg-slate-900"
+                  >
+                    {[5, 10, 15, 30, 45, 60].map((m) => (
+                      <option key={m} value={m}>{m} min</option>
+                    ))}
+                  </select>
+                </label>
+
+                {!guardianActive ? (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      triggeredRef.current = false;
+                      setGuardianActive(true);
+                      setJourneySecondsLeft(journeyMinutes * 60);
+                      toast('info', `Guardian AI armed for ${journeyMinutes} minutes`);
+                    }}
+                  >
+                    <IoPulseOutline className="mr-1.5 h-4 w-4" /> Start Guardian Journey
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="success"
+                      onClick={() => {
+                        setGuardianActive(false);
+                        setJourneySecondsLeft(null);
+                        setCrashCountdown(null);
+                        toast('success', 'Safety check-in confirmed — Guardian timer disarmed');
+                      }}
+                    >
+                      I Arrived Safely (Disarm)
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setLastGForce(4.6);
+                        setScenario('accident');
+                        setCrashCountdown(10);
+                      }}
+                    >
+                      Simulate High-G Impact (4.6G)
+                    </Button>
+                  </>
+                )}
+              </div>
+
+              {guardianActive && journeySecondsLeft !== null && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Auto-SOS triggers in <span className="font-mono font-semibold text-brand-600 dark:text-brand-400">
+                    {Math.floor(journeySecondsLeft / 60)}m {String(journeySecondsLeft % 60).padStart(2, '0')}s
+                  </span> unless you check in · Live sensor telemetry: <span className="font-mono">{lastGForce.toFixed(2)}G</span>
+                </p>
+              )}
+            </div>
+
+            {crashCountdown !== null && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-danger-300 bg-danger-50 p-4 dark:border-danger-800 dark:bg-danger-950/50">
+                <div className="flex items-center gap-3">
+                  <IoWarningOutline className="h-7 w-7 shrink-0 text-danger-600" />
+                  <div>
+                    <p className="text-sm font-bold text-danger-800 dark:text-danger-200">
+                      Severe Impact Detected ({lastGForce.toFixed(1)}G)
+                    </p>
+                    <p className="text-xs text-danger-700 dark:text-danger-300">
+                      Dispatching Accident SOS in {crashCountdown}s unless cancelled.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setCrashCountdown(null);
+                    setLastGForce(1.0);
+                    toast('info', 'Crash alert cancelled');
+                  }}
+                >
+                  I'm OK — Cancel
+                </Button>
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="flex flex-col items-center justify-center gap-6 p-10 text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-danger-600 dark:text-danger-400">
             {emergency ? 'Emergency active' : selectedScenario.label + ' SOS'}
           </p>
           <button
-            onClick={trigger}
+            onClick={() => triggerWithScenario()}
             disabled={sos.isPending || !!emergency}
             aria-label={'Trigger ' + selectedScenario.label + ' emergency SOS'}
             className="flex h-44 w-44 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-red-700 text-white shadow-2xl transition-transform hover:scale-105 active:scale-95 animate-sos-ring disabled:opacity-60"

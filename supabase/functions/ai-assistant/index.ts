@@ -1,6 +1,5 @@
 // @ts-nocheck
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -23,7 +22,7 @@ Deno.serve(async (req) => {
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-    
+
     const supabase = createClient(supabaseUrl, supabaseAnonKey, {
       global: { headers: { Authorization: authHeader } },
     });
@@ -35,11 +34,38 @@ Deno.serve(async (req) => {
       });
     }
 
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+    const callerRole = profile?.role ?? "citizen";
+
     const { task, payload } = await req.json().catch(() => ({}));
     if (!task) {
       return new Response(JSON.stringify({ error: "Missing task" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
         status: 400,
+      });
+    }
+
+    // Role-based access control per AI task
+    if (task === "summarize_timeline" && !["doctor", "hospital", "admin", "super_admin", "citizen"].includes(callerRole)) {
+      return new Response(JSON.stringify({ error: "Forbidden for role" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 403,
+      });
+    }
+    if (task === "forecast_demand" && !["hospital", "blood_bank", "government", "admin", "super_admin"].includes(callerRole)) {
+      return new Response(JSON.stringify({ error: "Forbidden: demand forecasting requires operational authority" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 403,
+      });
+    }
+    if (task === "research_insights" && !["researcher", "government", "admin", "super_admin"].includes(callerRole)) {
+      return new Response(JSON.stringify({ error: "Forbidden: research insights require researcher or public-health authority" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 403,
       });
     }
 
@@ -88,26 +114,59 @@ CRITICAL RULES:
 4. ESCALATE TO EMERGENCY SERVICES IMMEDIATELY if symptoms indicate life-threatening conditions (e.g., severe chest pain, difficulty breathing, stroke symptoms).
 5. DO NOT fabricate citations, false diagnoses, or unsubstantiated claims. Base responses on established medical triage protocols.
 6. Output in JSON format with fields: "guidance" (markdown string), "confidence" (High, Medium, or Low), and "disclaimer" (boolean true).`;
-      
-      const symptoms = String(payload?.symptoms || '').substring(0, 500);
-      const duration = String(payload?.duration || '').substring(0, 100);
-      const severity = String(payload?.severity || '').substring(0, 100);
-      const history = String(payload?.history || 'None').substring(0, 500);
+
+      const symptoms = String(payload?.symptoms || "").substring(0, 500);
+      const duration = String(payload?.duration || "").substring(0, 100);
+      const severity = String(payload?.severity || "").substring(0, 100);
+
+      // Safely parse or format multi-turn history without mid-JSON string truncation
+      let formattedHistory = "None";
+      if (Array.isArray(payload?.history)) {
+        formattedHistory = payload.history
+          .slice(-10)
+          .map((m: any) => `${m?.role === "ai" ? "Assistant" : "Patient"}: ${String(m?.content || "").slice(0, 300)}`)
+          .join("\n");
+      } else if (typeof payload?.history === "string" && payload.history.trim()) {
+        try {
+          const parsed = JSON.parse(payload.history);
+          if (Array.isArray(parsed)) {
+            formattedHistory = parsed
+              .slice(-10)
+              .map((m: any) => `${m?.role === "ai" ? "Assistant" : "Patient"}: ${String(m?.content || "").slice(0, 300)}`)
+              .join("\n");
+          } else {
+            formattedHistory = payload.history.slice(0, 2000);
+          }
+        } catch {
+          formattedHistory = payload.history.slice(0, 2000);
+        }
+      }
 
       userPrompt = `User is experiencing the following:
 Symptoms: ${symptoms}
 Duration: ${duration}
 Severity: ${severity}
-Additional context: ${history}
+Conversation History:
+${formattedHistory}
 Please provide guidance as JSON.`;
     } else if (task === "summarize_timeline") {
+      const records = Array.isArray(payload?.records) ? payload.records.slice(0, 50) : [];
+      const serialized = JSON.stringify(records, null, 2);
+      if (serialized.length > 24000) {
+        throw new Error("Timeline payload exceeds maximum allowed size (24 KB)");
+      }
       systemInstruction = `You are a medical record summarizer. You take a list of chronological medical events and summarize them into a concise, easy-to-read chronological overview for a doctor.
 Output in JSON format with a single field: "summary" (markdown string).`;
-      userPrompt = `Please summarize the following patient history:\n${JSON.stringify(payload?.records ?? [], null, 2)}`;
+      userPrompt = `Please summarize the following patient history:\n${serialized}`;
     } else if (task === "forecast_demand") {
+      const history = Array.isArray(payload?.history) ? payload.history.slice(0, 90) : [];
+      const serialized = JSON.stringify(history, null, 2);
+      if (serialized.length > 16000) {
+        throw new Error("Forecast history payload exceeds maximum allowed size (16 KB)");
+      }
       systemInstruction = `You are a healthcare logistics AI. Analyze the historical usage data and predict demand for the next 7 days.
 Output in JSON format with fields: "forecast" (markdown string explaining the trend) and "confidence" (High, Medium, or Low).`;
-      userPrompt = `Historical data: ${JSON.stringify(payload?.history ?? [], null, 2)}\nProvide the forecast.`;
+      userPrompt = `Historical data: ${serialized}\nProvide the forecast.`;
     } else if (task === "research_insights") {
       if (!Array.isArray(payload?.cohort) || payload.cohort.length > 500) {
         throw new Error("A cohort array with at most 500 aggregate rows is required");
@@ -143,7 +202,7 @@ Return a JSON array of at most four objects with fields: "title" (string), "summ
 
     const data = await response.json();
     const textOutput = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    
+
     if (!textOutput) {
       throw new Error("Empty response from LLM");
     }

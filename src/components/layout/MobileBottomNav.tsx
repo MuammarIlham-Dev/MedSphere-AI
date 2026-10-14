@@ -100,6 +100,7 @@ export function MobileBottomNav() {
         ] : []),
         { to: '/app/admin', label: 'Administrative Console', desc: 'User audits & compliance logs', icon: <IoShieldCheckmarkOutline className="h-5 w-5 text-brand-600" /> },
         { to: '/app/gov', label: 'Epidemiology Analytics', desc: 'Disease outbreak monitoring', icon: <IoStatsChartOutline className="h-5 w-5 text-emerald-500" /> },
+        { to: '/app/research', label: 'Clinical Research', desc: 'K-anonymous cohort studies & IRB review', icon: <IoBeakerOutline className="h-5 w-5 text-purple-500" /> },
         { to: '/app/laboratory', label: 'Laboratory Service', desc: 'Diagnostic work orders', icon: <IoBeakerOutline className="h-5 w-5 text-indigo-500" /> },
         { to: '/app/pharmacy', label: 'Pharmacy Dispensary', desc: 'Rx fulfillment pipeline', icon: <IoMedicalOutline className="h-5 w-5 text-teal-500" /> },
       ];

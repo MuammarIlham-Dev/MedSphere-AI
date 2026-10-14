@@ -56,15 +56,23 @@ const NAV: Partial<Record<Role, NavItem[]>> = {
   emergency_responder: [{ to: '/app/agency-response', label: 'Agency Response', icon: <IoShieldOutline /> }],
   laboratory: [{ to: '/app/laboratory', label: 'Laboratory', icon: <IoBeakerOutline /> }],
   pharmacy: [{ to: '/app/pharmacy', label: 'Pharmacy', icon: <IoMedicalOutline /> }],
-  government: [{ to: '/app/gov', label: 'Public Health', icon: <IoStatsChartOutline /> }],
-  researcher: [{ to: '/app/gov', label: 'Research Data', icon: <IoStatsChartOutline /> }],
+  government: [
+    { to: '/app/gov', label: 'Public Health', icon: <IoStatsChartOutline /> },
+    { to: '/app/research', label: 'Clinical Research', icon: <IoBeakerOutline /> },
+  ],
+  researcher: [
+    { to: '/app/research', label: 'Research Studies', icon: <IoBeakerOutline /> },
+    { to: '/app/gov', label: 'Public Health', icon: <IoStatsChartOutline /> },
+  ],
   admin: [
     { to: '/app/admin', label: 'Admin', icon: <IoShieldCheckmarkOutline /> },
     { to: '/app/gov', label: 'Analytics', icon: <IoStatsChartOutline /> },
+    { to: '/app/research', label: 'Research Governance', icon: <IoBeakerOutline /> },
   ],
   super_admin: [
     { to: '/app/admin', label: 'Admin', icon: <IoShieldCheckmarkOutline /> },
     { to: '/app/gov', label: 'Analytics', icon: <IoStatsChartOutline /> },
+    { to: '/app/research', label: 'Research Governance', icon: <IoBeakerOutline /> },
     { to: '/app/organ', label: 'Organ Network', icon: <IoBodyOutline /> },
   ],
 };

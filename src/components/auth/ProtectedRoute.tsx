@@ -6,10 +6,11 @@ import { useAuthStore } from '@/stores/authStore';
 import type { Role } from '@/types';
 
 export function ProtectedRoute({ children }: PropsWithChildren) {
-  const { status } = useAuthStore();
+  const { status, mfaRequired } = useAuthStore();
   const location = useLocation();
   if (status === 'loading') return <FullPageLoader />;
   if (status === 'signedOut') return <Navigate to="/login" state={{ from: location }} replace />;
+  if (mfaRequired) return <Navigate to="/login?mfa=1" state={{ from: location }} replace />;
   return <>{children ?? <Outlet />}</>;
 }
 

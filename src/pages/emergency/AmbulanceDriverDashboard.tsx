@@ -27,6 +27,7 @@ export default function AmbulanceDriverDashboard() {
   const [tracking, setTracking] = useState(false);
   const watchRef = useRef<number | null>(null);
   const lastSentAtRef = useRef(0);
+  const lastDbPersistAtRef = useRef(0);
 
   const offered = (dispatches.data ?? []).filter((d) => d.dispatch_status === 'offered');
   const active = (dispatches.data ?? []).find((d) => d.dispatch_status === 'accepted');
@@ -51,13 +52,17 @@ export default function AmbulanceDriverDashboard() {
     const startedAt = Date.now();
     watchRef.current = navigator.geolocation.watchPosition(
       (position) => {
-        if (Date.now() - lastSentAtRef.current < 3_000) return;
-        lastSentAtRef.current = Date.now();
+        const nowTs = Date.now();
+        if (nowTs - lastSentAtRef.current < 3_000) return;
+        lastSentAtRef.current = nowTs;
+        const shouldPersistDb = nowTs - lastDbPersistAtRef.current >= 15_000;
+        if (shouldPersistDb) lastDbPersistAtRef.current = nowTs;
         void emergencyService
           .publishAmbulanceLocation(
             ambulance.ambulance_id,
             position.coords.latitude,
             position.coords.longitude,
+            shouldPersistDb,
           )
           .catch(() => {
             // Keep the mission running; the next GPS sample retries automatically.

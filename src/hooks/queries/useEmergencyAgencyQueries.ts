@@ -43,10 +43,7 @@ export function useEmergencyAgencyDispatches(emergencyId: string | undefined, ci
   const qc = useQueryClient();
   const query = useQuery({
     queryKey: ['emergency-agency-dispatches', emergencyId],
-    queryFn: async () => {
-      await emergencyAgencyService.escalate(emergencyId!);
-      return emergencyAgencyService.operatorDispatches(emergencyId!);
-    },
+    queryFn: () => emergencyAgencyService.operatorDispatches(emergencyId!),
     enabled: !!emergencyId,
     staleTime: 3_000,
     refetchInterval: 10_000,

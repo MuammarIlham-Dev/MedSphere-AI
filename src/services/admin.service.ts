@@ -35,6 +35,26 @@ export const adminService = {
       .order('created_at', { ascending: true })
       .limit(100)),
 
+  openDoctorCredentialEvidence: async (credentialId: string, fallbackFile?: { bucket: string; path: string }) => {
+    let bucket = fallbackFile?.bucket;
+    let path = fallbackFile?.path;
+    try {
+      const rows = await unwrap<Array<{ bucket: string; path: string }>>(
+        supabase.rpc('authorize_doctor_credential_document', { p_credential_id: credentialId }),
+      );
+      if (rows?.[0]) {
+        bucket = rows[0].bucket;
+        path = rows[0].path;
+      }
+    } catch {
+      // Fallback to direct file metadata if migration 0039 is not yet applied
+    }
+    if (!bucket || !path) throw new Error('Credential evidence path unavailable');
+    const result = await supabase.storage.from(bucket).createSignedUrl(path, 300);
+    if (result.error || !result.data?.signedUrl) throw result.error ?? new Error('Failed to create signed URL');
+    return result.data.signedUrl;
+  },
+
   reviewDoctorCredential: (id: string, status: 'accepted' | 'rejected', notes?: string) =>
     unwrap(supabase.rpc('review_doctor_credential', {
       p_credential_id: id,
@@ -54,6 +74,12 @@ export const adminService = {
       .order('created_at', { ascending: false }).range(offset, offset + 49)),
 
   govOverview: async (): Promise<GovOverview> => {
+    const rpcResult = await supabase.rpc('get_gov_analytics_overview');
+    if (!rpcResult.error && rpcResult.data) {
+      return rpcResult.data as GovOverview;
+    }
+
+    // Fallback if migration 0039 has not yet been applied
     const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
     const [citizens, doctors, hospitals, appointmentsToday, activeEmergencies, waitingRecipients, activeDonors] =
       await Promise.all([
@@ -70,4 +96,3 @@ export const adminService = {
     return { citizens, doctors, hospitals, appointmentsToday, activeEmergencies, bloodUnits, waitingRecipients, activeDonors };
   },
 };
-

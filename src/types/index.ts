@@ -393,6 +393,22 @@ export interface GovOverview {
   bloodUnits: number;
   waitingRecipients: number;
   activeDonors: number;
+  activeBloodDonors?: number;
+  bloodByGroup?: Partial<Record<BloodGroup, number>>;
+  regionalOccupancy?: Array<{ city: string; occupancyPct: number }>;
+  weeklyAppointments?: Array<{ label: string; count: number }>;
+}
+
+export interface TransplantSchedule {
+  id: string;
+  match_id: string;
+  hospital_id: string;
+  scheduled_at: string;
+  status: 'scheduled' | 'completed' | 'cancelled';
+  outcome_notes: string | null;
+  created_at: string;
+  hospital_name?: string | null;
+  organ?: OrganType;
 }
 
 export interface OrganStats {

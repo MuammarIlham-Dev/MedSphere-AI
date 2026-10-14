@@ -6,16 +6,24 @@ import { Modal } from '@/components/ui/Modal';
 import { KpiCard, EmptyState, PageHeader } from '@/components/ui/KpiCard';
 import { PageTransition } from '@/components/transitions/PageTransition';
 import { cn, formatDateTime } from '@/lib/utils';
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { IoWaterOutline, IoMegaphoneOutline, IoPeopleOutline } from 'react-icons/io5';
 import { BloodOfferInbox } from '@/components/blood/BloodOfferInbox';
 import { BloodBankCommitmentInbox } from '@/components/blood/BloodBankCommitmentInbox';
 import { useBloodInventory, useBloodRequests, useCreateBloodRequest, useMyBank } from '@/hooks/queries/useBloodQueries';
 import { HospitalBloodRequisitions } from '@/components/blood/HospitalBloodRequisitions';
+import { AiDemandForecast } from '@/components/intelligence/AiDemandForecast';
 import { bloodService } from '@/services/blood.service';
 import { BLOOD_GROUPS, URGENCY_LEVELS, BLOOD_COMPAT, type BloodGroup, type Urgency } from '@/types';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useUiStore } from '@/stores/uiStore';
+
+const URGENCY_RANK: Record<Urgency, number> = {
+  critical: 0,
+  high: 1,
+  standard: 2,
+  low: 3,
+};
 
 export default function BloodBankDashboard() {
   const { data: bank } = useMyBank();
@@ -33,6 +41,30 @@ export default function BloodBankDashboard() {
   const [form, setForm] = useState({ patient_name: '', blood_group: 'O+' as BloodGroup, units: 1, urgency: 'standard' as Urgency });
   const invMap = new Map((inventory ?? []).map((r) => [r.blood_group, r]));
   const totalUnits = (inventory ?? []).reduce((a, r) => a + r.units_available, 0);
+  const totalReserved = (inventory ?? []).reduce((a, r) => a + (r.units_reserved ?? 0), 0);
+
+  const sortedRequests = useMemo(
+    () =>
+      (requests ?? [])
+        .slice()
+        .sort(
+          (a, b) =>
+            (URGENCY_RANK[a.urgency] ?? 99) - (URGENCY_RANK[b.urgency] ?? 99) ||
+            Date.parse(b.created_at) - Date.parse(a.created_at),
+        ),
+    [requests],
+  );
+
+  const forecastHistory = useMemo(
+    () =>
+      BLOOD_GROUPS.map((bg) => ({
+        blood_group: bg,
+        units_available: invMap.get(bg)?.units_available ?? 0,
+        units_reserved: invMap.get(bg)?.units_reserved ?? 0,
+        open_requests: (requests ?? []).filter((r) => r.blood_group === bg).reduce((acc, r) => acc + r.units, 0),
+      })),
+    [inventory, requests],
+  );
 
   return (
     <PageTransition>
@@ -41,9 +73,9 @@ export default function BloodBankDashboard() {
         actions={<Button variant="danger" onClick={() => setRequestOpen(true)}>Request blood</Button>} />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <KpiCard label="Total units" value={totalUnits} icon={<IoWaterOutline className="h-5 w-5" />} />
-        <KpiCard label="Open requests" value={(requests ?? []).length} icon={<IoMegaphoneOutline className="h-5 w-5" />} />
-        <KpiCard label="Active donors" value="—" icon={<IoPeopleOutline className="h-5 w-5" />} />
+        <KpiCard label="Total units available" value={totalUnits} icon={<IoWaterOutline className="h-5 w-5" />} />
+        <KpiCard label="Open requests" value={sortedRequests.length} icon={<IoMegaphoneOutline className="h-5 w-5" />} />
+        <KpiCard label="Reserved units in transit" value={totalReserved} icon={<IoPeopleOutline className="h-5 w-5" />} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -78,28 +110,28 @@ export default function BloodBankDashboard() {
           </Card>
         )}
 
-        {bank && <HospitalBloodRequisitions bankId={bank.id} />} 
+        {bank && <HospitalBloodRequisitions bankId={bank.id} />}
 
         <Card>
           <CardHeader title="Open requests" subtitle="Most urgent first" />
           <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto dark:divide-white/5">
-            {(requests ?? [])
-              .sort((a) => (a.urgency === 'critical' ? -1 : 1))
-              .map((r) => (
-                <li key={r.id} className="flex items-center justify-between px-5 py-3.5">
-                  <div>
-                    <p className="text-sm font-medium">{r.patient_name} needs {r.units}u of <span className="font-bold text-danger">{r.blood_group}</span></p>
-                    <p className="mt-0.5 text-xs text-slate-400">
-                      Compatible donors: {BLOOD_GROUPS.filter((d) => BLOOD_COMPAT[d].includes(r.blood_group)).join(', ')}
-                      {r.needed_by ? ` · by ${formatDateTime(r.needed_by)}` : ''}
-                    </p>
-                  </div>
-                  <Badge tone={r.urgency === 'critical' ? 'danger' : r.urgency === 'high' ? 'warning' : 'neutral'}>{r.urgency}</Badge>
-                </li>
-              ))}
-            {(requests ?? []).length === 0 && <li className="p-5"><EmptyState title="No open requests" /></li>}
+            {sortedRequests.map((r) => (
+              <li key={r.id} className="flex items-center justify-between px-5 py-3.5">
+                <div>
+                  <p className="text-sm font-medium">{r.patient_name} needs {r.units}u of <span className="font-bold text-danger">{r.blood_group}</span></p>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Compatible donors: {BLOOD_GROUPS.filter((d) => BLOOD_COMPAT[d].includes(r.blood_group)).join(', ')}
+                    {r.needed_by ? ` · by ${formatDateTime(r.needed_by)}` : ''}
+                  </p>
+                </div>
+                <Badge tone={r.urgency === 'critical' ? 'danger' : r.urgency === 'high' ? 'warning' : 'neutral'}>{r.urgency}</Badge>
+              </li>
+            ))}
+            {sortedRequests.length === 0 && <li className="p-5"><EmptyState title="No open requests" /></li>}
           </ul>
         </Card>
+
+        {bank && <AiDemandForecast historyData={forecastHistory} />}
       </div>
 
       <Modal open={requestOpen} onClose={() => setRequestOpen(false)} title="Emergency blood request">

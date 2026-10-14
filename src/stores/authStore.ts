@@ -14,16 +14,27 @@ interface AuthState {
   status: AuthStatus;
   session: Session | null;
   profile: Profile | null;
+  mfaRequired: boolean;
   init: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
   hasRole: (...roles: Role[]) => boolean;
 }
 
+async function checkMfaRequired(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    return data?.nextLevel === 'aal2' && data?.currentLevel !== 'aal2';
+  } catch {
+    return false;
+  }
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'loading',
   session: null,
   profile: null,
+  mfaRequired: false,
 
   init: async () => {
     if (import.meta.env.DEV && localStorage.getItem('dev_bypass') === '1') {
@@ -31,6 +42,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({
         session: { access_token: 'dev', refresh_token: 'dev', expires_in: 9999, token_type: 'bearer', user: { id: 'dev-user-id', app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '' } } as any,
         profile: { id: 'dev-user-id', role, full_name: `Dev ${role}`, created_at: new Date().toISOString() } as Profile,
+        mfaRequired: false,
         status: 'signedIn',
       });
       return;
@@ -38,15 +50,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     const { data } = await supabase.auth.getSession();
     set({ session: data.session });
-    if (data.session) await get().refreshProfile();
-    set({ status: data.session ? 'signedIn' : 'signedOut' });
+    if (data.session) {
+      const [, mfaPending] = await Promise.all([
+        get().refreshProfile(),
+        checkMfaRequired(),
+      ]);
+      set({ mfaRequired: mfaPending, status: 'signedIn' });
+    } else {
+      set({ mfaRequired: false, status: 'signedOut' });
+    }
 
     supabase.auth.onAuthStateChange(async (_event, session) => {
       if (import.meta.env.DEV && localStorage.getItem('dev_bypass') === '1') return;
-      set({ session, status: session ? 'signedIn' : 'signedOut' });
-      if (session) await get().refreshProfile();
-      else set({ profile: null });
-      if (!session) { closeAbly(); closeBloodAbly(); closeEmergencyAbly(); }
+      if (session) {
+        const [, mfaPending] = await Promise.all([
+          get().refreshProfile(),
+          checkMfaRequired(),
+        ]);
+        set({ session, mfaRequired: mfaPending, status: 'signedIn' });
+      } else {
+        set({ session: null, profile: null, mfaRequired: false, status: 'signedOut' });
+        closeAbly();
+        closeBloodAbly();
+        closeEmergencyAbly();
+      }
     });
   },
 
@@ -74,7 +101,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     closeBloodAbly();
     closeEmergencyAbly();
     queryClient.clear();
-    set({ session: null, profile: null, status: 'signedOut' });
+    set({ session: null, profile: null, mfaRequired: false, status: 'signedOut' });
   },
 
   hasRole: (...roles) => {

@@ -35,6 +35,7 @@ const EmergencyDashboard = lazy(() => import('@/pages/emergency/EmergencyDashboa
 const AmbulanceDriverDashboard = lazy(() => import('@/pages/emergency/AmbulanceDriverDashboard'));
 const EmergencyAgencyDashboard = lazy(() => import('@/pages/emergency/EmergencyAgencyDashboard'));
 const GovDashboard = lazy(() => import('@/pages/government/GovDashboard'));
+const ResearchDashboard = lazy(() => import('@/pages/government/ResearchDashboard'));
 const AdminDashboard = lazy(() => import('@/pages/roles/admin/AdminDashboard'));
 const LabDashboard = lazy(() => import('@/pages/services/laboratory/LabDashboard'));
 const PharmacyDashboard = lazy(() => import('@/pages/services/pharmacy/PharmacyDashboard'));
@@ -50,7 +51,7 @@ function RoleHome() {
   const home: Record<string, string> = {
     citizen: '/app/citizen', doctor: '/app/doctor', hospital: '/app/hospital',
     blood_bank: '/app/blood', organ_authority: '/app/organ',
-    emergency_operator: '/app/emergency-dispatch', ambulance_driver: '/app/ambulance', emergency_responder: '/app/agency-response', government: '/app/gov', researcher: '/app/gov',
+    emergency_operator: '/app/emergency-dispatch', ambulance_driver: '/app/ambulance', emergency_responder: '/app/agency-response', government: '/app/gov', researcher: '/app/research',
     laboratory: '/app/laboratory', pharmacy: '/app/pharmacy',
     admin: '/app/admin', super_admin: '/app/admin',
   };
@@ -95,6 +96,7 @@ export default function App() {
                 <Route path="/app/ambulance" element={<RoleGate allow={['ambulance_driver']}><AmbulanceDriverDashboard /></RoleGate>} />
                 <Route path="/app/agency-response" element={<RoleGate allow={['emergency_responder']}><EmergencyAgencyDashboard /></RoleGate>} />
                 <Route path="/app/gov" element={<RoleGate allow={['government', 'researcher', 'admin', 'super_admin']}><GovDashboard /></RoleGate>} />
+                <Route path="/app/research" element={<RoleGate allow={['researcher', 'government', 'admin', 'super_admin']}><ResearchDashboard /></RoleGate>} />
                 <Route path="/app/admin" element={<RoleGate allow={['admin', 'super_admin']}><AdminDashboard /></RoleGate>} />
                 <Route path="/app/laboratory" element={<RoleGate allow={['laboratory']}><LabDashboard /></RoleGate>} />
                 <Route path="/app/pharmacy" element={<RoleGate allow={['pharmacy']}><PharmacyDashboard /></RoleGate>} />

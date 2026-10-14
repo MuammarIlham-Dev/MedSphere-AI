@@ -26,18 +26,6 @@ export function useDonorBloodBroadcasts() {
     return () => { void channel.unsubscribe('blood:broadcast', onEvent); };
   }, [profile?.city, qc]);
 
-  useEffect(() => {
-    const city = profile?.city?.trim().toLowerCase();
-    if (!city) return;
-    const channel = bloodAblyChannel('chat:blood:city:' + city);
-    const onEvent = () => {
-      void qc.invalidateQueries({ queryKey: ['blood-broadcasts', 'donor'] });
-      void qc.invalidateQueries({ queryKey: ['blood-broadcast-responses', 'mine'] });
-    };
-    void channel.subscribe('blood:broadcast', onEvent);
-    return () => { void channel.unsubscribe('blood:broadcast', onEvent); };
-  }, [profile?.city, qc]);
-
   return query;
 }
 

@@ -41,7 +41,7 @@ shadow_port = 54320
 major_version = 17
 
 [db.pooler]
-enabled = false
+enabled = true
 # Port to use for the local connection pooler.
 port = 54329
 # Specifies when a server connection can be reused by other clients.
@@ -137,7 +137,7 @@ enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-minimum_password_length = 6
+minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
 password_requirements = ""
@@ -257,8 +257,8 @@ max_enrolled_factors = 10
 
 # Control MFA via App Authenticator (TOTP)
 [auth.mfa.totp]
-enroll_enabled = false
-verify_enabled = false
+enroll_enabled = true
+verify_enabled = true
 
 # Configure MFA via Phone Messaging
 [auth.mfa.phone]
@@ -350,3 +350,30 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 
 [functions.emergency-escalation]
 verify_jwt = false
+
+[functions.ably-token]
+verify_jwt = true
+
+[functions.ai-assistant]
+verify_jwt = true
+
+[functions.blood-ably-event]
+verify_jwt = true
+
+[functions.blood-ably-token]
+verify_jwt = true
+
+[functions.daily-room]
+verify_jwt = true
+
+[functions.emergency-ably-event]
+verify_jwt = true
+
+[functions.emergency-ably-token]
+verify_jwt = true
+
+[functions.fhir-gateway]
+verify_jwt = true
+
+[functions.lab-report-document]
+verify_jwt = true

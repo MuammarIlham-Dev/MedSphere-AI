@@ -130,7 +130,20 @@ export const emergencyService = {
       supabase.rpc('get_my_emergency_dispatches'),
     ),
 
-  publishAmbulanceLocation: async (ambulanceId: string, lat: number, lng: number) => {
-    await publishEmergencyLocation(ambulanceId, lat, lng);
+  publishAmbulanceLocation: async (ambulanceId: string, lat: number, lng: number, persistToDb = false) => {
+    await Promise.allSettled([
+      publishEmergencyLocation(ambulanceId, lat, lng),
+      ...(persistToDb
+        ? [
+            unwrap(
+              supabase.rpc('update_ambulance_location', {
+                p_ambulance_id: ambulanceId,
+                p_lat: lat,
+                p_lng: lng,
+              }),
+            ),
+          ]
+        : []),
+    ]);
   },
 };

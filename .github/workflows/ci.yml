@@ -83,7 +83,13 @@ jobs:
       - name: PostgreSQL schema and PL/pgSQL lint
         run: supabase db lint --local --level error --fail-on error
 
-      - name: Authorization regression tests
+      - name: Full Database Integration & Security Regression Suite
         env:
           SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: pnpm vitest run src/tests/integration/authz_regression.db.test.ts
+        run: |
+          pnpm vitest run \
+            src/tests/integration/authz_regression.db.test.ts \
+            src/tests/integration/doctor.db.test.ts \
+            src/tests/integration/ehr_privacy.db.test.ts \
+            src/tests/integration/emergency_dispatch.db.test.ts \
+            src/tests/integration/organ_consent.db.test.ts

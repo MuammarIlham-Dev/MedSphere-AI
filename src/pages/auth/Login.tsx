@@ -3,7 +3,7 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Tabs } from '@/components/ui/Tabs';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -21,7 +21,9 @@ type EmailForm = z.infer<typeof emailSchema>;
 
 export default function Login() {
   const [mode, setMode] = useState<'email' | 'phone'>('email');
-  const [mfaStep, setMfaStep] = useState(false);
+  const [searchParams] = useSearchParams();
+  const mfaRequired = useAuthStore((s) => s.mfaRequired);
+  const [mfaStep, setMfaStep] = useState(() => searchParams.get('mfa') === '1' || mfaRequired);
   const [mfaCode, setMfaCode] = useState('');
   const [phone, setPhone] = useState('');
   const [otpSent, setOtpSent] = useState(false);

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -11,6 +12,7 @@ Deno.serve(async (req) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
+  try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
       return new Response(JSON.stringify({ error: 'Missing Authorization header' }), {
@@ -27,7 +29,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Verify auth
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_ANON_KEY') ?? '',
@@ -42,16 +43,15 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Connect to Google Cloud Healthcare API (Mock integration for production grade architecture)
+    // Optional Google Cloud Healthcare FHIR store forwarding
     const gcpProject = Deno.env.get('GCP_PROJECT_ID');
     const location = Deno.env.get('GCP_LOCATION') || 'us-central1';
     const dataset = Deno.env.get('GCP_DATASET') || 'medsphere';
     const fhirStore = Deno.env.get('GCP_FHIR_STORE') || 'primary';
     const gcpToken = Deno.env.get('GCP_BEARER_TOKEN');
 
-    if (gcpProject && gcpToken) {
+    if (gcpProject && gcpToken && payload.resourceType) {
       const gcpUrl = `https://healthcare.googleapis.com/v1/projects/${gcpProject}/locations/${location}/datasets/${dataset}/fhirStores/${fhirStore}/fhir/${payload.resourceType}`;
-      
       const gcpResponse = await fetch(gcpUrl, {
         method: 'POST',
         headers: {
@@ -63,36 +63,29 @@ Deno.serve(async (req) => {
 
       if (!gcpResponse.ok) {
         console.error("GCP Healthcare API error:", await gcpResponse.text());
-        // For resilience, we'll continue to process locally even if GCP fails to sync
       }
-    } else {
-      console.log("Skipping GCP sync - missing credentials. Simulating production behavior.");
     }
 
-    // Local Sync: Map FHIR Observation to our internal medical_records or stats
+    // Persist FHIR Observation into partitioned medical_records via SECURITY DEFINER RPC
+    let recordId: string | null = null;
     if (payload.resourceType === 'Observation') {
-      const observation = payload;
-      const recordType = 'vitals';
-      let description = 'Wearable vital sign recorded';
-      
-      if (observation.code?.coding?.[0]?.display) {
-        description = observation.code.coding[0].display;
-      }
+      const display = payload.code?.coding?.[0]?.display || 'Wearable vital sign recorded';
+      const val = payload.valueQuantity?.value;
+      const unit = payload.valueQuantity?.unit || '';
+      const code = payload.code?.coding?.[0]?.code || 'observation';
 
-      // Write to internal DB
-      const { error: dbError } = await supabase.from('medical_records').insert({
-        patient_id: user.id,
-        record_type: recordType,
-        title: description,
-        description: `Value: ${observation.valueQuantity?.value} ${observation.valueQuantity?.unit || ''}`,
-        file_url: null,
+      const { data, error: rpcError } = await supabase.rpc('ingest_fhir_observation', {
+        p_title: display,
+        p_notes: val !== undefined ? `Value: ${val} ${unit}`.trim() : 'FHIR Observation ingested',
+        p_vitals: val !== undefined ? { [code]: `${val} ${unit}`.trim() } : {},
       });
 
-      if (dbError) throw dbError;
+      if (rpcError) throw rpcError;
+      recordId = data;
     }
 
     return new Response(
-      JSON.stringify({ success: true, message: 'FHIR payload ingested successfully' }),
+      JSON.stringify({ success: true, recordId, message: 'FHIR payload ingested successfully' }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error: any) {

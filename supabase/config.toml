@@ -113,14 +113,20 @@ file_size_limit = "50MiB"
 [auth]
 enabled = true
 # A string of one or more comma-separated URLs where the site is hosted.
-site_url = "https://medsphere-ai.pages.dev"
+site_url = "https://med-sphere-ai.vercel.app"
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
 additional_redirect_urls = [
   "http://127.0.0.1:5173",
   "http://localhost:5173",
-  "https://medsphere-ai.pages.dev",
+  "http://127.0.0.1:5173/app",
+  "http://localhost:5173/app",
   "http://127.0.0.1:5173/reset",
   "http://localhost:5173/reset",
+  "https://med-sphere-ai.vercel.app",
+  "https://med-sphere-ai.vercel.app/app",
+  "https://med-sphere-ai.vercel.app/reset",
+  "https://medsphere-ai.pages.dev",
+  "https://medsphere-ai.pages.dev/app",
   "https://medsphere-ai.pages.dev/reset"
 ]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).

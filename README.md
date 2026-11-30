@@ -52,6 +52,14 @@ supabase db reset --local --no-seed
 supabase db lint --local --level error --fail-on error
 ```
 
+### 4. Vercel Deployment (`https://med-sphere-ai.vercel.app`)
+- **Vercel Environment Variables (Build-time):** Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (plus optional `VITE_TURNSTILE_SITE_KEY` and `VITE_APP_NAME`) in **Vercel -> Project Settings -> Environment Variables**, then redeploy. Omitting `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` causes `src/lib/env.ts` to fail fast at boot with a blank page.
+- **Hosted Supabase Edge Function CORS:** Set the allowed frontend origin secret:
+  ```bash
+  supabase secrets set APP_ORIGIN=https://med-sphere-ai.vercel.app
+  ```
+- **Hosted Supabase Auth URLs:** In **Supabase Dashboard -> Authentication -> URL Configuration**, set **Site URL** to `https://med-sphere-ai.vercel.app` and add `https://med-sphere-ai.vercel.app`, `https://med-sphere-ai.vercel.app/app`, and `https://med-sphere-ai.vercel.app/reset` to **Redirect URLs**.
+
 ## Verification & Testing Commands
 
 | Check | Command |

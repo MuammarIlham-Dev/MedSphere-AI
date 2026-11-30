@@ -231,7 +231,7 @@ export function HeartHero() {
       />
 
       {/* Right Photographic Stage + Layered Cyan Orbits + 4 Floating Cards (Desktop Backdrop-Integrated) */}
-      <div className="relative mx-auto mt-2 flex h-[380px] w-full max-w-[680px] items-end justify-end overflow-hidden sm:h-[440px] lg:pointer-events-none lg:absolute lg:bottom-[54px] lg:right-0 lg:top-[10px] lg:mt-0 lg:h-auto lg:w-[58%] lg:max-w-none lg:overflow-visible xl:w-[61%] 2xl:w-[64%]">
+      <div className="relative mx-auto mt-2 flex h-[380px] w-full max-w-[680px] items-end justify-end overflow-hidden sm:h-[440px] lg:pointer-events-none lg:absolute lg:bottom-[54px] lg:right-0 lg:top-[64px] lg:mt-0 lg:h-auto lg:w-[58%] lg:max-w-none lg:overflow-visible xl:w-[60%] 2xl:w-[62%]">
         {/* Back Giant Cyan Orbital Halo Ring behind doctors */}
         <svg
           aria-hidden="true"
@@ -302,14 +302,13 @@ export function HeartHero() {
           />
         </svg>
 
-        {/* Clean Photorealistic 5-Doctor Team Image (Un-cropped right fit + wide feathered mask) */}
+        {/* Clean Photorealistic 5-Doctor Team Image (Full-height cover + intersected CSS mask) */}
         <div
-          className="pointer-events-none relative z-[2] flex h-full w-full items-end justify-end"
+          className="pointer-events-none relative z-[2] flex h-full w-full items-end justify-end overflow-hidden"
           style={{
-            WebkitMaskImage:
-              'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.3) 14%, rgba(0,0,0,0.82) 26%, black 38%, black 100%)',
             maskImage:
-              'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.3) 14%, rgba(0,0,0,0.82) 26%, black 38%, black 100%)',
+              'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.3) 14%, rgba(0,0,0,0.82) 26%, black 38%, black 100%), linear-gradient(to top, transparent 0%, rgba(0,0,0,0.65) 10%, black 22%, black 100%)',
+            maskComposite: 'intersect',
           }}
         >
           <img
@@ -319,16 +318,7 @@ export function HeartHero() {
             height={768}
             fetchPriority="high"
             decoding="sync"
-            className="h-full w-full select-none object-contain object-right-bottom lg:h-full lg:w-auto lg:max-w-full"
-          />
-          {/* Seamless dark/light top & bottom atmospheric fade so doctors sit organically in the scene */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-[#eef7fc]/80 to-transparent dark:from-[#011124]/60 dark:to-transparent"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#eef7fc] via-[#eef7fc]/75 to-transparent dark:from-[#011b33] dark:via-[#011e38]/75 dark:to-transparent"
+            className="h-full w-full origin-bottom scale-[1.06] select-none object-cover object-[76%_16%]"
           />
         </div>
 
@@ -420,7 +410,7 @@ export function HeartHero() {
         {/* 4 Floating Glassmorphic Feature Pills Positioned Around the Doctors */}
         {/* 1. Top-Left: Seamless Collaboration */}
         <div
-          className="pointer-events-auto absolute left-[8%] top-[7%] z-10 flex items-center gap-2.5 rounded-[14px] border border-cyan-600/15 bg-white/90 px-3 py-2 shadow-[0_10px_24px_rgba(15,23,42,0.09)] backdrop-blur-md lg:left-[18%] lg:top-[16%] xl:px-4 xl:py-2.5 dark:border-cyan-300/25 dark:bg-[#052c48]/[0.72] dark:shadow-[0_10px_28px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(165,243,252,0.18)]"
+          className="pointer-events-auto absolute left-[8%] top-[7%] z-10 flex items-center gap-2.5 rounded-[14px] border border-cyan-600/15 bg-white/90 px-3 py-2 shadow-[0_10px_24px_rgba(15,23,42,0.09)] backdrop-blur-md lg:left-[5%] lg:top-[11%] xl:px-4 xl:py-2.5 dark:border-cyan-300/25 dark:bg-[#052c48]/[0.72] dark:shadow-[0_10px_28px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(165,243,252,0.18)]"
           style={{ animation: 'hero-float 6s ease-in-out infinite' }}
         >
           <IoPeople
@@ -439,7 +429,7 @@ export function HeartHero() {
 
         {/* 2. Top-Right: Real-Time Monitoring */}
         <div
-          className="pointer-events-auto absolute right-[3%] top-[8%] z-10 flex items-center gap-2.5 rounded-[14px] border border-cyan-600/15 bg-white/90 px-3 py-2 shadow-[0_10px_24px_rgba(15,23,42,0.09)] backdrop-blur-md lg:right-[3%] lg:top-[16%] xl:px-4 xl:py-2.5 dark:border-cyan-300/25 dark:bg-[#052c48]/[0.72] dark:shadow-[0_10px_28px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(165,243,252,0.18)]"
+          className="pointer-events-auto absolute right-[3%] top-[8%] z-10 flex items-center gap-2.5 rounded-[14px] border border-cyan-600/15 bg-white/90 px-3 py-2 shadow-[0_10px_24px_rgba(15,23,42,0.09)] backdrop-blur-md lg:right-[16%] lg:top-[6%] xl:px-4 xl:py-2.5 dark:border-cyan-300/25 dark:bg-[#052c48]/[0.72] dark:shadow-[0_10px_28px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(165,243,252,0.18)]"
           style={{ animation: 'hero-float 6.5s ease-in-out 0.8s infinite' }}
         >
           <svg

@@ -15,7 +15,7 @@ import { useUiStore } from '@/stores/uiStore';
 
 const emailSchema = z.object({
   email: z.string().email('Enter a valid email'),
-  password: z.string().min(8, 'Minimum 8 characters'),
+  password: z.string().min(6, 'Minimum 6 characters'),
 });
 type EmailForm = z.infer<typeof emailSchema>;
 const resetEmailSchema = z.string().trim().email('Enter a valid email');

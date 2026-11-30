@@ -85,4 +85,29 @@ describe('Login page', () => {
     expect(await screen.findByText(/password recovery link has been sent/i)).toBeInTheDocument();
     expect(authService.resetPassword).toHaveBeenCalledWith('recover@example.com');
   });
+
+  it('requires at least 6 characters for login password', async () => {
+    vi.mocked(authService.signInEmail).mockResolvedValue({ data: {}, error: null } as never);
+    vi.mocked(authService.needsMfaChallenge).mockResolvedValueOnce(false);
+
+    render(
+      <MemoryRouter>
+        <Login />
+      </MemoryRouter>,
+    );
+
+    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'patient@example.com' } });
+    fireEvent.input(screen.getByLabelText('Password'), { target: { value: '12345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByText('Minimum 6 characters')).toBeInTheDocument();
+    expect(authService.signInEmail).not.toHaveBeenCalled();
+
+    fireEvent.input(screen.getByLabelText('Password'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(authService.signInEmail).toHaveBeenCalledWith('patient@example.com', '123456', undefined);
+    });
+  });
 });

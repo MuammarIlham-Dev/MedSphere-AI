@@ -1,15 +1,14 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { NavLink, useNavigate, Link } from 'react-router-dom';
 import {
   IoGridOutline, IoCalendarOutline, IoBusinessOutline, IoDocumentTextOutline,
   IoMedkitOutline, IoEllipsisHorizontalOutline, IoCloseOutline, IoVideocamOutline,
   IoWaterOutline, IoBodyOutline, IoPersonOutline, IoLogOutOutline,
   IoShieldCheckmarkOutline, IoStatsChartOutline, IoBeakerOutline, IoMedicalOutline, IoPeopleOutline,
-  IoCarOutline, IoShieldOutline,
+  IoCarOutline, IoShieldOutline, IoBedOutline, IoChatbubblesOutline,
 } from 'react-icons/io5';
 import { useAuthStore } from '@/stores/authStore';
 import { cn, initials } from '@/lib/utils';
-import type { Role } from '@/types';
 
 interface BottomTab {
   to: string;
@@ -65,6 +64,52 @@ export function MobileBottomNav() {
           { to: '/app/agency-response', label: 'Response', icon: <IoShieldOutline className="h-5 w-5" /> },
           { to: '/app/profile', label: 'Profile', icon: <IoPersonOutline className="h-5 w-5" /> },
         ];
+      case 'laboratory':
+        return [
+          { to: '/app/laboratory', label: 'Laboratory', icon: <IoBeakerOutline className="h-5 w-5" /> },
+          { to: '/app/profile', label: 'Profile', icon: <IoPersonOutline className="h-5 w-5" /> },
+        ];
+      case 'pharmacy':
+        return [
+          { to: '/app/pharmacy', label: 'Pharmacy', icon: <IoMedicalOutline className="h-5 w-5" /> },
+          { to: '/app/profile', label: 'Profile', icon: <IoPersonOutline className="h-5 w-5" /> },
+        ];
+      case 'blood_bank':
+        return [
+          { to: '/app/blood', label: 'Blood Bank', icon: <IoWaterOutline className="h-5 w-5" /> },
+          { to: '/app/profile', label: 'Profile', icon: <IoPersonOutline className="h-5 w-5" /> },
+        ];
+      case 'organ_authority':
+        return [
+          { to: '/app/organ', label: 'Organ', icon: <IoBodyOutline className="h-5 w-5" /> },
+          { to: '/app/profile', label: 'Profile', icon: <IoPersonOutline className="h-5 w-5" /> },
+        ];
+      case 'government':
+        return [
+          { to: '/app/gov', label: 'Public Health', icon: <IoStatsChartOutline className="h-5 w-5" /> },
+          { to: '/app/research', label: 'Research', icon: <IoBeakerOutline className="h-5 w-5" /> },
+          { to: '/app/profile', label: 'Profile', icon: <IoPersonOutline className="h-5 w-5" /> },
+        ];
+      case 'researcher':
+        return [
+          { to: '/app/research', label: 'Research', icon: <IoBeakerOutline className="h-5 w-5" /> },
+          { to: '/app/gov', label: 'Analytics', icon: <IoStatsChartOutline className="h-5 w-5" /> },
+          { to: '/app/profile', label: 'Profile', icon: <IoPersonOutline className="h-5 w-5" /> },
+        ];
+      case 'admin':
+      case 'super_admin':
+        return [
+          { to: '/app/admin', label: 'Admin', icon: <IoShieldCheckmarkOutline className="h-5 w-5" /> },
+          { to: '/app/gov', label: 'Analytics', icon: <IoStatsChartOutline className="h-5 w-5" /> },
+          { to: '/app/emergency-dispatch', label: 'Dispatch', icon: <IoMedkitOutline className="h-5 w-5" /> },
+        ];
+      case 'volunteer':
+        return [
+          { to: '/app/blood-network', label: 'Blood', icon: <IoWaterOutline className="h-5 w-5" /> },
+          { to: '/app/organ-registry', label: 'Organ', icon: <IoBodyOutline className="h-5 w-5" /> },
+          { to: '/app/emergency', label: 'SOS', icon: <IoMedkitOutline className="h-6 w-6" />, isEmergency: true },
+          { to: '/app/profile', label: 'Profile', icon: <IoPersonOutline className="h-5 w-5" /> },
+        ];
       default:
         return [
           { to: '/app', label: 'Home', icon: <IoGridOutline className="h-5 w-5" /> },
@@ -77,36 +122,49 @@ export function MobileBottomNav() {
   const moreServices = useMemo(() => {
     if (role === 'citizen') {
       return [
+        { to: '/app/bed-booking', label: 'Bed Booking', desc: 'Find & reserve ward or ICU beds', icon: <IoBedOutline className="h-5 w-5 text-blue-500" /> },
+        { to: '/app/messages', label: 'Care Messages', desc: 'Secure follow-up chat with your doctor', icon: <IoChatbubblesOutline className="h-5 w-5 text-emerald-500" /> },
         { to: '/app/records', label: 'Medical Records & EHR', desc: 'Prescriptions, lab reports & vaccines', icon: <IoDocumentTextOutline className="h-5 w-5 text-brand-600" /> },
         { to: '/app/consult', label: 'Telemedicine Consultation', desc: 'Secure HD video consultation', icon: <IoVideocamOutline className="h-5 w-5 text-indigo-500" /> },
-        { to: '/app/blood', label: 'Blood Bank Network', desc: 'Find donors & reserve blood units', icon: <IoWaterOutline className="h-5 w-5 text-rose-500" /> },
-        { to: '/app/organ', label: 'Organ Donation Registry', desc: 'Donor pledges & matching status', icon: <IoBodyOutline className="h-5 w-5 text-amber-500" /> },
+        { to: '/app/blood-network', label: 'Blood Bank Network', desc: 'Find donors & reserve blood units', icon: <IoWaterOutline className="h-5 w-5 text-rose-500" /> },
+        { to: '/app/organ-registry', label: 'Organ Donation Registry', desc: 'Donor pledges & matching status', icon: <IoBodyOutline className="h-5 w-5 text-amber-500" /> },
       ];
     }
     if (role === 'doctor') {
       return [
         { to: '/app/doctor/schedule', label: 'Clinical Schedule', desc: 'Clinic and video availability', icon: <IoCalendarOutline className="h-5 w-5 text-brand-600" /> },
-        { to: '/app/appointments', label: 'Appointment Schedules', desc: 'Patient booking roster', icon: <IoCalendarOutline className="h-5 w-5 text-brand-600" /> },
-        { to: '/app/directory', label: 'Hospital Directory', desc: 'Regional hospital network', icon: <IoBusinessOutline className="h-5 w-5 text-blue-500" /> },
+        { to: '/app/messages', label: 'Care Messages', desc: 'Secure follow-up conversations with patients', icon: <IoChatbubblesOutline className="h-5 w-5 text-emerald-500" /> },
       ];
     }
-    if (role === 'hospital' || role === 'admin' || role === 'super_admin') {
+    if (role === 'hospital') {
       return [
-        ...(role === 'hospital' ? [
-          { to: '/app/hospital/queue', label: 'Clinical Queue', desc: 'Today’s hospital appointments', icon: <IoCalendarOutline className="h-5 w-5 text-brand-600" /> },
-          { to: '/app/hospital/inpatient', label: 'Inpatient Operations', desc: 'Admissions, transfers & discharge', icon: <IoPeopleOutline className="h-5 w-5 text-indigo-500" /> },
-          { to: '/app/hospital/laboratory', label: 'Laboratory Coordination', desc: 'Diagnostic workflow & report status', icon: <IoBeakerOutline className="h-5 w-5 text-indigo-500" /> },
-          { to: '/app/hospital/blood', label: 'Blood Requisition', desc: 'Request blood from verified banks', icon: <IoWaterOutline className="h-5 w-5 text-rose-500" /> },
-        ] : []),
+        { to: '/app/hospital/beds', label: 'Bed Management', desc: 'Live ward & ICU bed allocation', icon: <IoBusinessOutline className="h-5 w-5 text-blue-500" /> },
+        { to: '/app/hospital/queue', label: 'Clinical Queue', desc: 'Today’s hospital appointments', icon: <IoCalendarOutline className="h-5 w-5 text-brand-600" /> },
+        { to: '/app/hospital/inpatient', label: 'Inpatient Operations', desc: 'Admissions, transfers & discharge', icon: <IoPeopleOutline className="h-5 w-5 text-indigo-500" /> },
+        { to: '/app/hospital/laboratory', label: 'Laboratory Coordination', desc: 'Diagnostic workflow & report status', icon: <IoBeakerOutline className="h-5 w-5 text-indigo-500" /> },
+      ];
+    }
+    if (role === 'admin' || role === 'super_admin') {
+      return [
         { to: '/app/admin', label: 'Administrative Console', desc: 'User audits & compliance logs', icon: <IoShieldCheckmarkOutline className="h-5 w-5 text-brand-600" /> },
         { to: '/app/gov', label: 'Epidemiology Analytics', desc: 'Disease outbreak monitoring', icon: <IoStatsChartOutline className="h-5 w-5 text-emerald-500" /> },
         { to: '/app/research', label: 'Clinical Research', desc: 'K-anonymous cohort studies & IRB review', icon: <IoBeakerOutline className="h-5 w-5 text-purple-500" /> },
-        { to: '/app/laboratory', label: 'Laboratory Service', desc: 'Diagnostic work orders', icon: <IoBeakerOutline className="h-5 w-5 text-indigo-500" /> },
-        { to: '/app/pharmacy', label: 'Pharmacy Dispensary', desc: 'Rx fulfillment pipeline', icon: <IoMedicalOutline className="h-5 w-5 text-teal-500" /> },
+        { to: '/app/hospital', label: 'Hospital Operations', desc: 'Regional hospital network', icon: <IoBusinessOutline className="h-5 w-5 text-blue-500" /> },
+        { to: '/app/blood', label: 'Blood Bank Network', desc: 'Regional blood inventory overview', icon: <IoWaterOutline className="h-5 w-5 text-rose-500" /> },
+        { to: '/app/organ', label: 'Organ Matching', desc: 'National organ registry & matching', icon: <IoMedicalOutline className="h-5 w-5 text-teal-500" /> },
       ];
     }
     return [];
   }, [role]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [moreOpen]);
 
   return (
     <>
@@ -122,6 +180,7 @@ export function MobileBottomNav() {
                 <NavLink
                   key={tab.to}
                   to={tab.to}
+                  aria-label="SOS Emergency"
                   className="relative -top-2 flex flex-col items-center group touch-manipulation"
                 >
                   <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-red-700 text-white shadow-lg shadow-red-500/35 transition-transform active:scale-95 group-hover:scale-105">
@@ -139,6 +198,7 @@ export function MobileBottomNav() {
                 key={tab.to}
                 to={tab.to}
                 end
+                aria-label={tab.label}
                 className={({ isActive }) =>
                   cn(
                     'flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-all touch-manipulation',
@@ -165,8 +225,11 @@ export function MobileBottomNav() {
 
           {/* "More" Sheet Trigger */}
           <button
+            type="button"
             onClick={() => setMoreOpen(true)}
             aria-label="More services"
+            aria-expanded={moreOpen}
+            aria-controls="mobile-more-services-sheet"
             className={cn(
               'flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-all touch-manipulation',
               moreOpen
@@ -184,7 +247,13 @@ export function MobileBottomNav() {
 
       {/* "More" Bottom Sheet Overlay */}
       {moreOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden">
+        <div
+          id="mobile-more-services-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="More services and modules"
+          className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden"
+        >
           {/* Backdrop */}
           <div
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"

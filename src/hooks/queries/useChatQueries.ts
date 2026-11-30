@@ -21,6 +21,10 @@ export function useChat(conversationId: string | undefined) {
   });
 
   useEffect(() => {
+    setLive([]);
+    setTyping(null);
+    setReadBy({});
+    clearTimeout(typingTimeout.current);
     if (!conversationId || !profile) return;
     const ch = ablyChannel(`chat:${conversationId}`);
     const onMsg = (m: Ably.Message) => {
@@ -36,13 +40,13 @@ export function useChat(conversationId: string | undefined) {
       const d = m.data as AblyEventMap['chat:read'];
       setReadBy((prev) => ({ ...prev, [d.userId]: d.at }));
     };
-    void ch.subscribe('chat:message', onMsg);
-    void ch.subscribe('chat:typing', onTyping);
-    void ch.subscribe('chat:read', onRead);
+    Promise.resolve(ch.subscribe('chat:message', onMsg)).catch(() => undefined);
+    Promise.resolve(ch.subscribe('chat:typing', onTyping)).catch(() => undefined);
+    Promise.resolve(ch.subscribe('chat:read', onRead)).catch(() => undefined);
     return () => {
-      void ch.unsubscribe('chat:message', onMsg);
-      void ch.unsubscribe('chat:typing', onTyping);
-      void ch.unsubscribe('chat:read', onRead);
+      Promise.resolve(ch.unsubscribe('chat:message', onMsg)).catch(() => undefined);
+      Promise.resolve(ch.unsubscribe('chat:typing', onTyping)).catch(() => undefined);
+      Promise.resolve(ch.unsubscribe('chat:read', onRead)).catch(() => undefined);
     };
   }, [conversationId, profile]);
 
@@ -68,24 +72,29 @@ export function useChat(conversationId: string | undefined) {
     void publish(`chat:${conversationId}`, 'chat:read', { userId: profile.id, at: new Date().toISOString() });
   };
 
-  const messages = [...(history.data ?? []), ...live].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const messageMap = new Map<string, ChatMessage>();
+  for (const m of [...(history.data ?? []), ...live]) {
+    messageMap.set(m.id, m);
+  }
+  const messages = Array.from(messageMap.values()).sort((a, b) => a.created_at.localeCompare(b.created_at));
   return { messages, send, typing, signalTyping, markRead, readBy, isLoading: history.isLoading };
 }
 
 /** Presence: enter a channel and stream who is online. */
 export function usePresence(channelName: string, data?: Record<string, unknown>) {
   const [members, setMembers] = useState<string[]>([]);
+  const dataRef = useRef(data);
+  dataRef.current = data;
   useEffect(() => {
     const ch = ablyChannel(channelName);
-    const sync = () => void ch.presence.get().then((ms) => setMembers(ms.map((m) => m.clientId)));
-    void ch.presence.enter(data ?? {});
-    void ch.presence.subscribe(['enter', 'leave', 'update'], sync);
+    const sync = () => void Promise.resolve(ch.presence.get()).then((ms) => setMembers(ms.map((m) => m.clientId))).catch(() => undefined);
+    Promise.resolve(ch.presence.enter(dataRef.current ?? {})).catch(() => undefined);
+    Promise.resolve(ch.presence.subscribe(['enter', 'leave', 'update'], sync)).catch(() => undefined);
     void sync();
     return () => {
-      void ch.presence.leave();
-      void ch.presence.unsubscribe();
+      Promise.resolve(ch.presence.leave()).catch(() => undefined);
+      Promise.resolve(ch.presence.unsubscribe()).catch(() => undefined);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channelName]);
   return members;
 }

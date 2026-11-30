@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { authorizeEmergencyAbly, emergencyChannel } from '@/lib/emergencyAbly';
+import { authorizeEmergencyAbly, emergencyChannel, sosOperatorChannel } from '@/lib/emergencyAbly';
 import { emergencyAgencyService } from '@/services/emergencyAgency.service';
 import type { EmergencyAgencyDispatchStatus } from '@/types/emergencyAgency';
 import { useUiStore } from '@/stores/uiStore';
@@ -30,9 +30,9 @@ export function useMyEmergencyAgencyDispatches(agencyIds: string[] = []) {
       .split('|')
       .map((id) => emergencyChannel(`sos:agency:${id}`));
     const onUpdate = () => { void qc.invalidateQueries({ queryKey: ['my-emergency-agency-dispatches'] }); };
-    channels.forEach((channel) => { void channel.subscribe('emergency:update', onUpdate); });
+    channels.forEach((channel) => { Promise.resolve(channel.subscribe('emergency:update', onUpdate)).catch(() => undefined); });
     return () => {
-      channels.forEach((channel) => { void channel.unsubscribe('emergency:update', onUpdate); });
+      channels.forEach((channel) => { Promise.resolve(channel.unsubscribe('emergency:update', onUpdate)).catch(() => undefined); });
     };
   }, [agencyIdsKey, qc]);
 
@@ -50,11 +50,11 @@ export function useEmergencyAgencyDispatches(emergencyId: string | undefined, ci
   });
 
   useEffect(() => {
-    if (!emergencyId || !city) return;
-    const ch = emergencyChannel(`sos:operator:${city}`);
+    if (!emergencyId) return;
+    const ch = emergencyChannel(sosOperatorChannel(city));
     const onUpdate = () => { void qc.invalidateQueries({ queryKey: ['emergency-agency-dispatches', emergencyId] }); };
-    void ch.subscribe('emergency:update', onUpdate);
-    return () => { void ch.unsubscribe('emergency:update', onUpdate); };
+    Promise.resolve(ch.subscribe('emergency:update', onUpdate)).catch(() => undefined);
+    return () => { Promise.resolve(ch.unsubscribe('emergency:update', onUpdate)).catch(() => undefined); };
   }, [emergencyId, city, qc]);
 
   return query;
@@ -90,7 +90,7 @@ export function useMyEmergencyAgencyResponse(emergencyId: string | undefined) {
 
     return () => {
       active = false;
-      void ch.unsubscribe('emergency:update', onUpdate);
+      Promise.resolve(ch.unsubscribe('emergency:update', onUpdate)).catch(() => undefined);
     };
   }, [emergencyId, qc]);
 

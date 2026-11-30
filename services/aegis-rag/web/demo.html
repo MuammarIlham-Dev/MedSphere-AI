@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisRAG — Dual-Mode Integration Demo</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b0e14;
+      color: #e6eaf2;
+      max-width: 820px;
+      margin: 48px auto;
+      padding: 0 20px;
+      line-height: 1.6;
+    }
+    code, pre {
+      background: #151923;
+      border: 1px solid #262e40;
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+    }
+    pre { padding: 14px; overflow-x: auto; }
+    code { padding: 2px 6px; }
+    h1 { font-size: 26px; margin-bottom: 8px; }
+    h2 { font-size: 18px; margin-top: 28px; color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <h1>AegisRAG — Dual-Mode Integration Demo</h1>
+  <p>This page demonstrates both integration modes backed by the native C17 + C++20 + Rust zero-hallucination engine.</p>
+
+  <h2>Mode 1: One-Line Website Widget Drop-In</h2>
+  <p>Click the floating button in the bottom-right corner to query the live Shadow DOM widget.</p>
+  <pre>&lt;script src="http://localhost:8080/widget/aegis-widget.js"&gt;&lt;/script&gt;
+&lt;aegis-rag-widget
+  endpoint="http://localhost:8080"
+  dataset-id="prod_docs"
+  title="AegisRAG Verified Agent"&gt;
+&lt;/aegis-rag-widget&gt;</pre>
+
+  <h2>Mode 2: Programmatic Standalone Agent API SDK</h2>
+  <pre>import { AegisClient } from './aegis-sdk.js';
+
+const agent = new AegisClient({
+  endpoint: 'http://localhost:8080',
+  apiKey: 'your-aegis-key',
+  datasetId: 'prod_docs',
+});
+
+const result = await agent.query('What is the Enterprise plan SLA?');
+console.log(result.status, result.answer, result.citations);</pre>
+
+  <script src="./aegis-widget.js"></script>
+  <aegis-rag-widget
+    endpoint="http://localhost:8080"
+    dataset-id="prod_docs"
+    title="AegisRAG Verified Agent">
+  </aegis-rag-widget>
+</body>
+</html>

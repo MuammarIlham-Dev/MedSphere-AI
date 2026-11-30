@@ -11,9 +11,11 @@ const ROLES: Array<{ value: Role; label: string }> = [
   { value: 'blood_bank',         label: '🩸 Blood Bank' },
   { value: 'organ_authority',    label: '🫀 Organ Authority' },
   { value: 'emergency_operator', label: '🚨 Emergency Operator' },
+  { value: 'ambulance_driver',   label: '🚑 Ambulance Driver' },
   { value: 'emergency_responder', label: '🛰️ Emergency Responder' },
   { value: 'government',         label: '🏛️ Government' },
   { value: 'researcher',         label: '🔬 Researcher' },
+  { value: 'volunteer',          label: '🤝 Volunteer' },
   { value: 'admin',              label: '🛡️ Admin' },
   { value: 'super_admin',        label: '⚡ Super Admin' },
 ];
@@ -26,8 +28,9 @@ function getStoredRole(): Role {
 export function DevRoleSwitcher() {
   const [role, setRole] = useState<Role>(getStoredRole);
   const [open, setOpen] = useState(false);
-  const { init } = useAuthStore();
+  const { init, profile } = useAuthStore();
   const bypassed = localStorage.getItem('dev_bypass') === '1';
+  const activeRole = (bypassed && profile?.role) ? profile.role : role;
 
   if (!import.meta.env.DEV) {
     return null;
@@ -57,18 +60,21 @@ export function DevRoleSwitcher() {
   if (!open) {
     return (
       <button
-        onClick={() => { setOpen(true); }}
-        className="fixed bottom-4 right-4 lg:right-auto lg:left-4 z-[9999] flex items-center gap-1.5 sm:gap-2 rounded-full border border-amber-400 bg-amber-50/95 px-2.5 py-1.5 sm:px-3 text-[11px] sm:text-xs font-bold text-amber-700 shadow-lg backdrop-blur transition active:scale-95 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-950/90 dark:text-amber-300"
+        onClick={() => {
+          setRole(activeRole);
+          setOpen(true);
+        }}
+        className="fixed bottom-20 right-4 lg:bottom-4 lg:right-4 z-30 flex items-center gap-1.5 sm:gap-2 rounded-full border border-amber-400 bg-amber-50/95 px-2.5 py-1.5 sm:px-3 text-[11px] sm:text-xs font-bold text-amber-700 shadow-lg backdrop-blur transition active:scale-95 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-950/90 dark:text-amber-300"
       >
         <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
-        <span className="hidden sm:inline">DEV</span> {bypassed ? `· ${role}` : '· bypass'}
+        <span className="hidden sm:inline">DEV</span> {bypassed ? `· ${activeRole}` : '· bypass'}
       </button>
     );
   }
 
   // ── Expanded panel ────────────────────────────────────────────────────────
   return (
-    <div className="fixed bottom-4 right-4 lg:right-auto lg:left-4 z-[9999] w-[calc(100vw-2rem)] max-w-xs rounded-2xl border border-amber-400/60 bg-white p-4 shadow-2xl backdrop-blur-md dark:border-amber-600/40 dark:bg-slate-900">
+    <div className="fixed bottom-20 right-4 lg:bottom-4 lg:right-4 z-30 w-[calc(100vw-2rem)] max-w-xs rounded-2xl border border-amber-400/60 bg-white p-4 shadow-2xl backdrop-blur-md dark:border-amber-600/40 dark:bg-slate-900">
       {/* Header */}
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">

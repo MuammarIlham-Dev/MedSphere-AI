@@ -1,0 +1,6 @@
+{
+  "name": "aegis-rag-web",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "aegis-sdk.js"
+}

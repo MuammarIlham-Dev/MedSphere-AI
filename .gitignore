@@ -29,4 +29,22 @@ dist-ssr
 # Dev notes and Python scripts
 *.txt
 *.py
+!services/aegis-rag/scripts/*.py
 *.docx
+*.tsbuildinfo
+
+# AegisRAG build artifacts, models, runtime indexes, and env
+services/aegis-rag/models/
+services/aegis-rag/downloads/
+services/aegis-rag/server/rust_agent/target/
+services/aegis-rag/server/rust_agent/data/
+services/aegis-rag/server/rust_agent/.env
+services/aegis-rag/engines/**/*.o
+services/aegis-rag/engines/**/*.a
+services/aegis-rag/engines/**/*.exe
+
+# Test & coverage artifacts
+coverage
+playwright-report
+test-results
+blob-report

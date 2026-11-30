@@ -40,7 +40,7 @@ export function MedicationReminderPanel() {
     </div>}
     <div className='mt-4 space-y-3'>
       {isLoading && <div className='text-sm text-slate-500'>Loading schedules...</div>}
-      {!isLoading && reminders?.length === 0 && <div className='rounded-xl border border-dashed border-slate-300 dark:border-white/10 p-6 text-center text-sm text-slate-500'>No medication schedules saved.</div>}
+      {!isLoading && !reminders?.length && <div className='rounded-xl border border-dashed border-slate-300 dark:border-white/10 p-6 text-center text-sm text-slate-500'>No medication schedules saved.</div>}
       {reminders?.map((reminder) => <div key={reminder.id} className='flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-white/10 p-4'><div><div className='flex items-center gap-2 font-medium'><Clock3 className='w-4 h-4 text-brand-500' />{reminder.label}</div><p className='mt-1 text-sm text-slate-500'>{reminder.times.join(' · ')} · {reminder.start_date}{reminder.end_date ? ' → ' + reminder.end_date : ''}</p></div><Button variant='ghost' size='sm' className='text-rose-600' disabled={deleteReminder.isPending} onClick={() => deleteReminder.mutate(reminder.id)}><Trash2 className='w-4 h-4 mr-1' /> Remove</Button></div>)}
     </div>
   </Card>;

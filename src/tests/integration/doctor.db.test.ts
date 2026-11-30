@@ -5,7 +5,8 @@ import postgres from 'postgres';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL as string | undefined;
 const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL;
-const sql = (SUPABASE_DB_URL ? postgres(SUPABASE_DB_URL, { ssl: 'require' }) : null) as unknown as postgres.Sql;
+const isLocalDb = !SUPABASE_DB_URL || /127\.0\.0\.1|localhost/.test(SUPABASE_DB_URL);
+const sql = (SUPABASE_DB_URL ? postgres(SUPABASE_DB_URL, isLocalDb ? undefined : { ssl: 'require' }) : null) as unknown as postgres.Sql;
 
 const integrationEnabled = Boolean(
   SUPABASE_URL && SUPABASE_ANON_KEY && SUPABASE_DB_URL
@@ -123,7 +124,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
           INSERT INTO public.doctor_schedules (doctor_id, weekday, start_time, end_time, slot_minutes, is_active, type)
           VALUES (${testDoctorId}, 3, '10:00', '18:00', 30, true, 'clinic')
         `;
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).not.toBeUndefined();
@@ -137,7 +138,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
           INSERT INTO public.doctor_schedules (doctor_id, weekday, start_time, end_time, slot_minutes, is_active, type)
           VALUES (${testDoctorId}, 3, '14:00', '16:00', 15, true, 'video')
         `;
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).toBeNull();
@@ -149,7 +150,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
       let error;
       try {
         await sql`UPDATE public.doctors SET rating_avg = 4.5 WHERE id = ${testDoctorId}`;
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).not.toBeUndefined();
@@ -169,7 +170,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
           INSERT INTO public.appointment_feedback (appointment_id, rating, comment)
           VALUES (${apt[0]?.id}, 5, 'Excellent!')
         `;
-      } catch (err: any) {
+      } catch (err: unknown) {
         fbError = err;
       }
       
@@ -204,7 +205,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
       let error;
       try {
         await sql`UPDATE public.appointments SET amount_charged = 600 WHERE id = ${apt[0]?.id}`;
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).not.toBeUndefined();
@@ -247,7 +248,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
             )
           `;
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).toBeDefined();
@@ -297,7 +298,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
             )
           `;
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).toBeDefined();
@@ -322,7 +323,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
             )
           `;
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).toBeDefined();
@@ -393,7 +394,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
           await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({ sub: testPatientUserId, role: 'authenticated', aud: 'authenticated' })}, true)`;
           await tx`SELECT * FROM public.request_telemedicine_join(${apt[0]?.id}::uuid)`;
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).toBeDefined();
@@ -410,7 +411,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
              SET verification = 'verified'
            WHERE id = ${testDoctorId}
         `;
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).toBeDefined();
@@ -477,7 +478,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
             )
           `;
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).toBeDefined();
@@ -512,7 +513,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
             )
           `;
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).toBeDefined();
@@ -676,7 +677,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
             )
           `;
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         error = err;
       }
       expect(error).toBeDefined();
@@ -815,7 +816,7 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
         RETURNING id
       `;
 
-      let cancelError;
+      let cancelError: unknown;
       try {
         await sql.begin(async (tx) => {
           await tx`SET LOCAL ROLE authenticated`;
@@ -832,12 +833,12 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
             )
           `;
         });
-      } catch (error: any) {
+      } catch (error: unknown) {
         cancelError = error;
       }
-      expect(cancelError?.message).toMatch(/patients can only cancel/i);
+      expect((cancelError as { message?: string } | undefined)?.message).toMatch(/patients can only cancel/i);
 
-      let rescheduledError;
+      let rescheduledError: unknown;
       try {
         await sql.begin(async (tx) => {
           await tx`SET LOCAL ROLE authenticated`;
@@ -854,10 +855,10 @@ describe.skipIf(!integrationEnabled)('Doctor Tier Database Integration with Fixt
             )
           `;
         });
-      } catch (error: any) {
+      } catch (error: unknown) {
         rescheduledError = error;
       }
-      expect(rescheduledError?.message).toMatch(/use reschedule_appointment/i);
+      expect((rescheduledError as { message?: string } | undefined)?.message).toMatch(/use reschedule_appointment/i);
 
       await sql`DELETE FROM public.appointments WHERE id = ${appointment[0]?.id}`;
     });

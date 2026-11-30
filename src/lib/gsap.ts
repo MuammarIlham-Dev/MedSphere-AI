@@ -1,6 +1,10 @@
-const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 import { useLayoutEffect, type RefObject } from 'react';
 import gsap from 'gsap';
+
+const isReducedMotion =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    : false;
 
 export { gsap };
 

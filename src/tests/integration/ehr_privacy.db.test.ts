@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import postgres from 'postgres';
 
 const DB_URL = process.env.SUPABASE_DB_URL;
-const sql = (DB_URL ? postgres(DB_URL, { ssl: 'require' }) : null) as unknown as postgres.Sql;
+const isLocalDb = !DB_URL || /127\.0\.0\.1|localhost/.test(DB_URL);
+const sql = (DB_URL ? postgres(DB_URL, isLocalDb ? undefined : { ssl: 'require' }) : null) as unknown as postgres.Sql;
 
 const patientId = '12121212-3434-5656-7878-909090909090';
 const doctorId = '23232323-4545-6767-8989-101010101010';
@@ -13,12 +14,13 @@ const appointmentId = '67676767-8989-1010-2323-454545454545';
 const prescriptionId = '78787878-9090-1212-3434-565656565656';
 const medicineId = '89898989-1010-2323-4545-676767676767';
 
-async function asUser<T>(userId: string, fn: (tx: any) => Promise<T>) {
+async function asUser<T>(userId: string, fn: (tx: postgres.Sql) => Promise<T>) {
   if (!sql) throw new Error('SUPABASE_DB_URL is required');
   return sql.begin(async (tx) => {
-    await tx`SET LOCAL ROLE authenticated`;
-    await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: 'authenticated', aud: 'authenticated' })}, true)`;
-    return fn(tx);
+    const scoped = tx as unknown as postgres.Sql;
+    await scoped`SET LOCAL ROLE authenticated`;
+    await scoped`SELECT set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: 'authenticated', aud: 'authenticated' })}, true)`;
+    return fn(scoped);
   });
 }
 
@@ -48,14 +50,16 @@ describe.skipIf(!DB_URL)('Citizen EHR privacy integration', () => {
     const pharmacyRows = await asUser(pharmacyUserId, (tx) => tx`SELECT id FROM public.prescriptions WHERE id=${prescriptionId}`);
     expect(pharmacyRows).toHaveLength(0);
 
-    const share = await asUser<any[]>(patientId, (tx) => tx`SELECT * FROM public.share_prescription_with_pharmacy(${prescriptionId},${pharmacyId})`);
+    const share = await asUser<Array<{ id: string; status: string }>>(patientId, (tx) => tx`SELECT * FROM public.share_prescription_with_pharmacy(${prescriptionId},${pharmacyId})`);
     expect(share[0]?.status).toBe('shared');
 
     const pharmacyVisible = await asUser(pharmacyUserId, (tx) => tx`SELECT id FROM public.prescriptions WHERE id=${prescriptionId}`);
     expect(pharmacyVisible).toHaveLength(1);
-    const fulfilled = await asUser<any[]>(pharmacyUserId, (tx) => tx`SELECT status FROM public.fulfill_prescription_share(${share[0]?.id})`);
+    await sql!`INSERT INTO public.pharmacy_inventory (pharmacy_id,medicine_id,quantity,price) VALUES (${pharmacyId},${medicineId},10,50) ON CONFLICT (pharmacy_id,medicine_id) DO UPDATE SET quantity=10,price=50`;
+    const fulfilled = await asUser<Array<{ status: string }>>(pharmacyUserId, (tx) => tx`SELECT status FROM public.fulfill_prescription_share(${share[0]?.id})`);
     expect(fulfilled[0]?.status).toBe('fulfilled');
 
+    await sql!`DELETE FROM public.pharmacy_inventory WHERE pharmacy_id=${pharmacyId}`;
     await sql!`DELETE FROM public.prescription_pharmacy_shares WHERE prescription_id=${prescriptionId}`;
     await sql!`DELETE FROM public.prescription_items WHERE prescription_id=${prescriptionId}`;
     await sql!`DELETE FROM public.prescriptions WHERE id=${prescriptionId}`;

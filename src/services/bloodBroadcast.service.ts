@@ -5,6 +5,12 @@ import type { BloodBroadcast, BloodBroadcastResponse, HospitalBloodBroadcast, Ho
 import type { BloodGroup, Urgency } from '@/types';
 import type { BloodRequest } from '@/types';
 
+interface BloodBroadcastResponseRow {
+  id?: string;
+  request_id?: string;
+  status?: string;
+}
+
 export const bloodBroadcastService = {
   donorBroadcasts: () =>
     unwrap<BloodBroadcast[]>(supabase.rpc('get_blood_broadcasts_for_donor')),
@@ -13,7 +19,7 @@ export const bloodBroadcastService = {
     unwrap<BloodBroadcastResponse[]>(supabase.rpc('get_my_blood_broadcast_responses')),
 
   respond: async (requestId: string) => {
-    const result = await unwrap<any>(
+    const result = await unwrap<BloodBroadcastResponseRow>(
       supabase.rpc('offer_blood_broadcast_response', { p_request_id: requestId })
     );
     void publishBloodRealtime(requestId, 'response_changed').catch(() => undefined);
@@ -21,7 +27,7 @@ export const bloodBroadcastService = {
   },
 
   withdraw: async (responseId: string) => {
-    const result = await unwrap<any>(
+    const result = await unwrap<BloodBroadcastResponseRow>(
       supabase.rpc('withdraw_blood_broadcast_response', { p_response_id: responseId })
     );
     if (result?.request_id) {
@@ -71,18 +77,22 @@ export const bloodBroadcastService = {
   },
 
   confirmResponse: async (responseId: string) => {
-    const result = await unwrap<any>(
+    const result = await unwrap<BloodBroadcastResponseRow>(
       supabase.rpc('confirm_blood_broadcast_response', { p_response_id: responseId })
     );
-    void publishBloodRealtime(result.request_id, 'response_changed').catch(() => undefined);
+    if (result?.request_id) {
+      void publishBloodRealtime(result.request_id, 'response_changed').catch(() => undefined);
+    }
     return result;
   },
 
   declineResponse: async (responseId: string) => {
-    const result = await unwrap<any>(
+    const result = await unwrap<BloodBroadcastResponseRow>(
       supabase.rpc('decline_blood_broadcast_response', { p_response_id: responseId })
     );
-    void publishBloodRealtime(result.request_id, 'response_changed').catch(() => undefined);
+    if (result?.request_id) {
+      void publishBloodRealtime(result.request_id, 'response_changed').catch(() => undefined);
+    }
     return result;
   },
 

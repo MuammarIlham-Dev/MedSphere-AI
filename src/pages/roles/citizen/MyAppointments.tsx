@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   useMyAppointments,
   useRescheduleAppointment,
   useUpdateAppointmentStatus,
   useDoctorSlots,
+  useAppointmentFeedback,
+  useSubmitAppointmentFeedback,
 } from '@/hooks/queries/useAppointmentQueries';
 import { Card } from '@/components/ui/Card';
 import { PageHeader, Skeleton, EmptyState } from '@/components/ui/KpiCard';
 import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
 import { PageTransition } from '@/components/transitions/PageTransition';
 import { Badge } from '@/components/ui/Badge';
-import { formatTime } from '@/lib/utils';
+import { formatDoctorName, formatTime } from '@/lib/utils';
 import {
   CalendarDays,
   Clock,
@@ -20,8 +24,9 @@ import {
   Hash,
   XCircle,
   CheckCircle2,
-  ArrowRight,
   RotateCcw,
+  Star,
+  MessageSquare,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Appointment } from '@/types';
@@ -57,12 +62,26 @@ const slotLabel = (slotAt: string) =>
   }).format(new Date(slotAt));
 
 export default function MyAppointments() {
-  const { data: appointments, isLoading } = useMyAppointments();
+  const { data: appointments, isLoading, isError, error, refetch } = useMyAppointments();
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
   const [rescheduleAppointment, setRescheduleAppointment] = useState<Appointment | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [ratingTarget, setRatingTarget] = useState<Appointment | null>(null);
+  const [ratingStars, setRatingStars] = useState(5);
+  const [ratingComment, setRatingComment] = useState('');
   const navigate = useNavigate();
 
   const updateStatus = useUpdateAppointmentStatus();
+  const completedIds = useMemo(
+    () => (appointments ?? []).filter((a) => a.status === 'completed').map((a) => a.id),
+    [appointments],
+  );
+  const feedbackQuery = useAppointmentFeedback(completedIds);
+  const submitFeedback = useSubmitAppointmentFeedback();
+  const feedbackMap = useMemo(
+    () => new Map((feedbackQuery.data ?? []).map((f) => [f.appointment_id, f])),
+    [feedbackQuery.data],
+  );
 
   const { upcoming, past } = useMemo(() => {
     const all = appointments || [];
@@ -81,9 +100,7 @@ export default function MyAppointments() {
   }, [appointments]);
 
   const handleCancel = (id: string) => {
-    if (confirm('Are you sure you want to cancel this appointment?')) {
-      updateStatus.mutate({ id, status: 'cancelled', reason: 'Cancelled by patient' });
-    }
+    setCancellingId(id);
   };
 
   return (
@@ -122,10 +139,31 @@ export default function MyAppointments() {
             <div className="grid gap-4">
               {[1, 2, 3].map((i) => <Skeleton key={i} className="h-40 w-full rounded-2xl" />)}
             </div>
+          ) : isError ? (
+            <EmptyState
+              title="Unable to load appointments"
+              hint={
+                import.meta.env.DEV && typeof window !== 'undefined' && localStorage.getItem('dev_bypass') === '1'
+                  ? 'Local dev bypass does not carry a real Supabase session JWT. Sign in with a real account to load live appointments.'
+                  : (error instanceof Error ? error.message : 'Please check your connection and try again.')
+              }
+              action={
+                <Button size="sm" variant="secondary" onClick={() => void refetch()}>
+                  Try again
+                </Button>
+              }
+            />
           ) : displayListPlaceholder(activeTab, upcoming, past).length === 0 ? (
             <EmptyState
               title={activeTab === 'upcoming' ? 'No upcoming appointments' : 'No past appointments'}
-              hint={activeTab === 'upcoming' ? 'Book a new consultation from the hospital directory.' : "You haven't had any appointments yet."}
+              hint={activeTab === 'upcoming' ? 'Book a new consultation from the doctor directory.' : "You haven't had any appointments yet."}
+              action={
+                activeTab === 'upcoming' ? (
+                  <Button size="sm" onClick={() => navigate('/app/directory')}>
+                    Browse Doctor Directory
+                  </Button>
+                ) : undefined
+              }
             />
           ) : (
             <div className="grid gap-4">
@@ -134,9 +172,17 @@ export default function MyAppointments() {
                   key={apt.id}
                   appointment={apt}
                   isPast={activeTab === 'past'}
+                  feedback={feedbackMap.get(apt.id)}
                   onCancel={() => handleCancel(apt.id)}
                   onReschedule={() => setRescheduleAppointment(apt)}
                   onJoin={() => navigate(`/app/consult/${apt.id}`)}
+                  onMessage={() => navigate(`/app/messages?appointment=${apt.id}`)}
+                  onRate={() => {
+                    const existing = feedbackMap.get(apt.id);
+                    setRatingStars(existing?.rating ?? 5);
+                    setRatingComment(existing?.comment ?? '');
+                    setRatingTarget(apt);
+                  }}
                 />
               ))}
             </div>
@@ -150,6 +196,88 @@ export default function MyAppointments() {
           onClose={() => setRescheduleAppointment(null)}
         />
       )}
+
+      <Modal
+        open={!!cancellingId}
+        onClose={() => setCancellingId(null)}
+        title="Cancel appointment?"
+      >
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Are you sure you want to cancel this consultation? The time slot will be released for other patients.
+        </p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setCancellingId(null)}>
+            Keep appointment
+          </Button>
+          <Button
+            variant="danger"
+            loading={updateStatus.isPending}
+            onClick={() => {
+              if (!cancellingId) return;
+              updateStatus.mutate(
+                { id: cancellingId, status: 'cancelled', reason: 'Cancelled by patient' },
+                { onSuccess: () => setCancellingId(null) },
+              );
+            }}
+          >
+            Confirm cancellation
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={!!ratingTarget}
+        onClose={() => setRatingTarget(null)}
+        title={ratingTarget ? `Rate ${formatDoctorName(ratingTarget.doctor_name ?? 'your doctor')}` : 'Rate consultation'}
+      >
+        <div className="space-y-4">
+          <div>
+            <p className="mb-2 text-xs font-medium text-slate-600 dark:text-slate-300">Consultation rating</p>
+            <div className="flex gap-2">
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-label={`Rate ${value} stars`}
+                  onClick={() => setRatingStars(value)}
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+                    value <= ratingStars
+                      ? 'border-amber-400 bg-amber-50 text-amber-500 dark:border-amber-600 dark:bg-amber-950/40'
+                      : 'border-slate-200 text-slate-400 dark:border-white/10'
+                  }`}
+                >
+                  <Star className={`h-5 w-5 ${value <= ratingStars ? 'fill-amber-400' : ''}`} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+            Comments (optional)
+            <textarea
+              rows={3}
+              value={ratingComment}
+              onChange={(e) => setRatingComment(e.target.value)}
+              placeholder="Share how your visit went…"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 dark:border-white/15 dark:bg-surface-dark-muted dark:text-white"
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setRatingTarget(null)}>Cancel</Button>
+            <Button
+              loading={submitFeedback.isPending}
+              onClick={() => {
+                if (!ratingTarget) return;
+                submitFeedback.mutate(
+                  { appointmentId: ratingTarget.id, rating: ratingStars, comment: ratingComment },
+                  { onSuccess: () => setRatingTarget(null) },
+                );
+              }}
+            >
+              Submit rating
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </>
   );
 }
@@ -165,15 +293,21 @@ function displayListPlaceholder(
 function AppointmentCard({
   appointment: a,
   isPast,
+  feedback,
   onCancel,
   onReschedule,
   onJoin,
+  onMessage,
+  onRate,
 }: {
   appointment: Appointment;
   isPast: boolean;
+  feedback?: { rating: number; comment: string | null };
   onCancel: () => void;
   onReschedule: () => void;
   onJoin: () => void;
+  onMessage: () => void;
+  onRate: () => void;
 }) {
   const date = new Date(a.scheduled_at);
   const isToday = date.toLocaleDateString('en-US', { timeZone: 'Asia/Dhaka' }) ===
@@ -224,7 +358,7 @@ function AppointmentCard({
         <div className="flex justify-between items-start mb-2 gap-4">
           <div>
             <h3 className="text-lg font-bold text-slate-900 dark:text-white line-clamp-1">
-              Dr. {a.doctor_name || 'Unknown'}
+              {formatDoctorName(a.doctor_name || 'Unknown')}
             </h3>
             <div className="flex items-center gap-2 mt-1">
               <span className="flex items-center gap-1 text-sm font-medium text-brand-600 dark:text-brand-400">
@@ -254,7 +388,18 @@ function AppointmentCard({
             )}
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {['confirmed', 'checked_in', 'in_progress', 'completed'].includes(a.status) && (
+              <Button variant="ghost" size="sm" onClick={onMessage} className="gap-1.5 text-slate-600 hover:text-brand-600">
+                <MessageSquare className="w-4 h-4" /> Message
+              </Button>
+            )}
+            {isPast && a.status === 'completed' && (
+              <Button variant="ghost" size="sm" onClick={onRate} className="gap-1.5 text-amber-600 hover:text-amber-700">
+                <Star className={`w-4 h-4 ${feedback ? 'fill-amber-400 text-amber-400' : ''}`} />
+                {feedback ? `Rated ${feedback.rating}/5` : 'Rate Visit'}
+              </Button>
+            )}
             {canManage && (
               <>
                 <Button variant="ghost" size="sm" onClick={onReschedule} className="gap-1.5 text-slate-600 hover:text-brand-600">
@@ -269,12 +414,6 @@ function AppointmentCard({
             {canJoin && (
               <Button size="sm" onClick={onJoin} className="gap-2 bg-[#1a4a8d] hover:bg-[#12366b]">
                 <Video className="w-4 h-4" /> Join Call
-              </Button>
-            )}
-
-            {a.type === 'clinic' && !isPast && !canManage && a.status !== 'cancelled' && (
-              <Button size="sm" variant="secondary" className="gap-2" disabled>
-                <MapPin className="w-4 h-4" /> Directions
               </Button>
             )}
           </div>
@@ -301,7 +440,7 @@ function RescheduleDialog({
     [todayKey]
   );
 
-  const { data: slots, isLoading } = useDoctorSlots(
+  const { data: slots, isLoading, isError: slotsError, error: slotsErr } = useDoctorSlots(
     appointment.doctor_id,
     selectedDateKey,
     appointment.type,
@@ -321,14 +460,14 @@ function RescheduleDialog({
     );
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
       <div className="relative w-full max-w-2xl rounded-2xl bg-white dark:bg-surface-dark shadow-xl max-h-[90vh] overflow-hidden">
         <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-white/5">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">Reschedule Appointment</h2>
-            <p className="text-sm text-slate-500">Choose a new available time with Dr. {appointment.doctor_name || 'your doctor'}</p>
+            <p className="text-sm text-slate-500">Choose a new available time with {formatDoctorName(appointment.doctor_name || 'your doctor')}</p>
           </div>
           <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-full" aria-label="Close reschedule dialog">
             <XCircle className="w-5 h-5" />
@@ -359,6 +498,10 @@ function RescheduleDialog({
 
           {isLoading ? (
             <div className="p-8 text-center text-sm text-slate-500">Checking live availability...</div>
+          ) : slotsError ? (
+            <div role="alert" className="p-5 rounded-xl border border-rose-200 bg-rose-50/80 text-center text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-200">
+              {slotsErr instanceof Error ? slotsErr.message : 'Unable to load available slots right now.'}
+            </div>
           ) : availableSlots.length === 0 ? (
             <div className="p-5 rounded-xl bg-slate-50 dark:bg-white/5 text-center text-sm text-slate-500">
               No available times on this date.
@@ -393,6 +536,7 @@ function RescheduleDialog({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

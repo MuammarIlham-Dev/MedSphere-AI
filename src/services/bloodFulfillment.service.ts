@@ -17,7 +17,7 @@ export const bloodFulfillmentService = {
   confirmDonorDonation: async (responseId: string, bankId: string, units = 1) => {
     const commitments = await bloodFulfillmentService.bankDonorCommitments(bankId);
     const requestId = commitments.find(item => item.response_id === responseId)?.request_id ?? null;
-    const result = await unwrap<any>(
+    const result = await unwrap<Record<string, unknown>>(
       supabase.rpc('confirm_broadcast_donor_donation', {
         p_response_id: responseId,
         p_bank_id: bankId,

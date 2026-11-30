@@ -1,7 +1,6 @@
 import * as React from 'react';
 import * as SelectPrimitive from '@radix-ui/react-select';
-import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area';
-import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export const Select = SelectPrimitive.Root;
@@ -50,31 +49,14 @@ export const SelectContent = React.forwardRef<
       position={position}
       {...props}
     >
-      <ScrollAreaPrimitive.Root type="always" className="w-full h-full">
-        <SelectPrimitive.Viewport
-          asChild
-          className={cn(
-            "p-1",
-            position === "popper" && "w-full"
-          )}
-        >
-          <ScrollAreaPrimitive.Viewport className="h-full w-full max-h-72">
-            {children}
-          </ScrollAreaPrimitive.Viewport>
-        </SelectPrimitive.Viewport>
-        <ScrollAreaPrimitive.Scrollbar
-          orientation="vertical"
-          className="flex touch-none select-none transition-colors w-2.5 border-l border-l-transparent p-[2px] bg-transparent"
-        >
-          <ScrollAreaPrimitive.Thumb className="relative flex-1 rounded-full bg-slate-300 hover:bg-slate-400" />
-        </ScrollAreaPrimitive.Scrollbar>
-        <ScrollAreaPrimitive.Scrollbar
-          orientation="horizontal"
-          className="flex touch-none select-none transition-colors h-2.5 border-t border-t-transparent p-[2px] bg-transparent"
-        >
-          <ScrollAreaPrimitive.Thumb className="relative flex-1 rounded-full bg-slate-300 hover:bg-slate-400" />
-        </ScrollAreaPrimitive.Scrollbar>
-      </ScrollAreaPrimitive.Root>
+      <SelectPrimitive.Viewport
+        className={cn(
+          'p-1 max-h-72 overflow-y-auto',
+          position === 'popper' && 'w-full',
+        )}
+      >
+        {children}
+      </SelectPrimitive.Viewport>
     </SelectPrimitive.Content>
   </SelectPrimitive.Portal>
 ));

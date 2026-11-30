@@ -1,9 +1,12 @@
 import { supabase } from '@/lib/supabase';
 import { unwrap } from '@/lib/api';
 import { publish } from '@/lib/ably';
-import type { ChatMessage, Conversation } from '@/types';
+import type { CareConversationSummary, ChatMessage, Conversation } from '@/types';
 
 export const chatService = {
+  listMine: (): Promise<CareConversationSummary[]> =>
+    unwrap<CareConversationSummary[]>(supabase.rpc('get_my_conversations')),
+
   async forAppointment(appointmentId: string): Promise<Conversation> {
     return unwrap<Conversation>(supabase.rpc('get_or_create_appointment_conversation', {
       p_appointment_id: appointmentId,
@@ -18,7 +21,7 @@ export const chatService = {
     const uid = (await supabase.auth.getUser()).data.user?.id;
     const message = await unwrap<ChatMessage>(
       supabase.from('messages').insert({ conversation_id: conversationId, sender_id: uid, body }).select().single());
-    await publish(`chat:${conversationId}`, 'chat:message', { message });
+    void publish(`chat:${conversationId}`, 'chat:message', { message }).catch(() => undefined);
     return message;
   },
 };

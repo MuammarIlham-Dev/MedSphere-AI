@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medicare Clinical Triage Assistant | AegisRAG Medical Phase 1</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --border: #cbd5e1;
+      --border-strong: #64748b;
+      --ink: #0f172a;
+      --muted: #475569;
+      --primary: #0b57d0;
+      --primary-hover: #0842a0;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --danger-border: #ef4444;
+      --ok: #166534;
+      --ok-bg: #f0fdf4;
+      --warn: #92400e;
+      --warn-bg: #fffbeb;
+      --focus: #0b57d0;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0.75rem;
+      background: var(--primary);
+      color: #ffffff;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      font-weight: 600;
+      z-index: 1000;
+      text-decoration: none;
+    }
+    .skip-link:focus {
+      left: 0.75rem;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    :where(a, button, input, select, textarea, summary):focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    header.topbar {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 1rem 1.5rem;
+      border-bottom: 3px solid var(--primary);
+    }
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin: 0;
+    }
+    .brand-sub {
+      font-size: 0.875rem;
+      color: #cbd5e1;
+      margin: 0.15rem 0 0;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      padding: 0.4rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .disclaimer-bar {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border-bottom: 1px solid #fcd34d;
+      padding: 0.75rem 1.5rem;
+      font-size: 0.9rem;
+    }
+    .disclaimer-bar p {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    .emergency-banner {
+      background: var(--danger-bg);
+      border: 2px solid var(--danger-border);
+      color: var(--danger);
+      border-radius: 0.75rem;
+      padding: 1rem 1.25rem;
+      margin: 1rem auto 0;
+      max-width: 1280px;
+    }
+    .emergency-banner[hidden] {
+      display: none;
+    }
+    .emergency-banner h2 {
+      margin: 0 0 0.35rem;
+      font-size: 1.125rem;
+    }
+
+    .layout {
+      max-width: 1280px;
+      margin: 1.25rem auto;
+      padding: 0 1.25rem 2rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+      gap: 1.25rem;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 1.25rem;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      margin-bottom: 1.25rem;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin: 0 0 0.35rem;
+    }
+    h2 {
+      font-size: 1.15rem;
+      margin: 0 0 0.75rem;
+    }
+    h3 {
+      font-size: 1rem;
+      margin: 0 0 0.5rem;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .progress-wrap {
+      margin: 0.75rem 0 1rem;
+    }
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin-bottom: 0.3rem;
+    }
+    progress {
+      width: 100%;
+      height: 0.75rem;
+      accent-color: var(--primary);
+    }
+
+    fieldset {
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 1rem;
+      margin: 0 0 1rem;
+    }
+    legend {
+      font-weight: 700;
+      font-size: 0.95rem;
+      padding: 0 0.4rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+    @media (max-width: 600px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.25rem;
+      margin-block-end: 0.95rem;
+    }
+    .field label {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .hint {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="email"],
+    input[type="password"],
+    input[type="file"],
+    select,
+    textarea {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      min-height: 48px;
+      padding: 0.6rem 0.75rem;
+      border: 1.5px solid var(--border-strong);
+      border-radius: 0.5rem;
+      background: #ffffff;
+      color: var(--ink);
+      width: 100%;
+    }
+    textarea {
+      min-height: 92px;
+      resize: vertical;
+    }
+
+    @media (pointer: coarse) {
+      input, select, button {
+        min-height: 52px;
+      }
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-block-end: 0.95rem;
+      min-height: 48px;
+    }
+    .check-row input[type="checkbox"] {
+      width: 1.3rem;
+      height: 1.3rem;
+      accent-color: var(--primary);
+    }
+
+    :is(input, select, textarea):user-invalid,
+    :is(input, select, textarea).user-invalid-fallback {
+      border-color: var(--danger);
+      background-color: var(--danger-bg);
+    }
+    .error-msg {
+      display: none;
+      color: var(--danger);
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+    :is(input, select, textarea):user-invalid + .error-msg,
+    :is(input, select, textarea).user-invalid-fallback + .error-msg {
+      display: block;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+    button {
+      font: inherit;
+      font-weight: 600;
+      min-height: 48px;
+      padding: 0.65rem 1.1rem;
+      border-radius: 0.5rem;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+    .btn-secondary {
+      background: #ffffff;
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:hover {
+      background: #f1f5f9;
+    }
+    button:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .chat-log {
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      background: #f8fafc;
+      padding: 0.9rem;
+      max-height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .msg {
+      padding: 0.75rem 0.9rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      white-space: pre-wrap;
+    }
+    .msg-user {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      align-self: flex-end;
+      max-width: 90%;
+    }
+    .msg-assistant {
+      background: #ffffff;
+      align-self: flex-start;
+      max-width: 96%;
+    }
+    .msg-meta {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+      text-transform: uppercase;
+    }
+
+    .citation-list, .doctor-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .citation-item, .doctor-card, .report-item {
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 0.85rem;
+      background: #f8fafc;
+    }
+    .slot-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.65rem;
+    }
+    .slot-btn {
+      background: #ffffff;
+      color: var(--primary);
+      border: 1.5px solid var(--primary);
+      min-height: 44px;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.875rem;
+    }
+    .slot-btn:hover {
+      background: #eff6ff;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #0f172a;
+      margin-right: 0.35rem;
+    }
+    .badge-ok {
+      background: var(--ok-bg);
+      color: var(--ok);
+      border: 1px solid #86efac;
+    }
+
+    dialog {
+      border: 1px solid var(--border-strong);
+      border-radius: 0.75rem;
+      padding: 1.25rem;
+      max-width: 520px;
+      width: calc(100% - 2rem);
+      color: var(--ink);
+      background: var(--surface);
+    }
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+    dialog::backdrop {
+      background: rgba(15, 23, 42, 0.55);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    footer {
+      max-width: 1280px;
+      margin: 0 auto 2rem;
+      padding: 0 1.25rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-heading">Skip to clinical intake</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <p class="brand-title">Medicare Clinical Triage Portal</p>
+        <p class="brand-sub">Powered by AegisRAG v0.4 — PubMedBERT Neural Search + Verified Medical Literature + Live Doctor Matching</p>
+      </div>
+      <div class="status-pill" id="engine-status">Checking AegisRAG engine…</div>
+    </div>
+  </header>
+
+  <div class="disclaimer-bar">
+    <p>
+      <strong>Medical Safety Notice:</strong> This assistant performs structured symptom intake, emergency red-flag screening, and verified guideline retrieval (StatPearls, MedlinePlus, WHO).
+      It does <strong>not</strong> diagnose cancer or other diseases, read raw DICOM scans independently, or replace licensed clinical examination.
+    </p>
+  </div>
+
+  <div id="emergency-alert" class="emergency-banner" role="alert" hidden>
+    <h2>Immediate Emergency Care Recommended</h2>
+    <p id="emergency-text"></p>
+    <ul id="emergency-flags"></ul>
+  </div>
+
+  <div class="layout">
+    <main id="main-content">
+      <section class="card">
+        <h1 id="main-heading" tabindex="-1">Patient Symptom Intake &amp; Triage</h1>
+        <p class="muted">
+          Complete the mandatory clinical intake fields or chat step by step. Out-of-context and emergency red flags are screened deterministically before any AI call runs.
+        </p>
+
+        <div class="progress-wrap">
+          <div class="progress-header">
+            <span id="intake-status-label">Session not started</span>
+            <span id="intake-pct-label">0% complete</span>
+          </div>
+          <progress id="intake-progress" max="100" value="0" aria-label="Clinical intake completion"></progress>
+        </div>
+
+        <form id="connection-form" aria-labelledby="conn-heading">
+          <fieldset>
+            <legend id="conn-heading">Portal Connection &amp; Knowledge Base</legend>
+            <div class="grid-2">
+              <div class="field">
+                <label for="api-key">Portal API Key <span aria-hidden="true">*</span></label>
+                <span id="api-key-hint" class="hint">Must match server AEGIS_API_KEY (default demo: dev-aegis-key)</span>
+                <input
+                  id="api-key"
+                  name="api_key"
+                  type="password"
+                  required
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  aria-describedby="api-key-hint"
+                  data-error="api-key-error"
+                />
+                <div id="api-key-error" class="error-msg">Error: Enter the AegisRAG API key.</div>
+              </div>
+              <div class="field">
+                <label for="dataset-id">Medical Dataset ID</label>
+                <span id="dataset-hint" class="hint">Pre-indexed StatPearls + MedlinePlus + WHO dataset</span>
+                <input
+                  id="dataset-id"
+                  name="dataset_id"
+                  type="text"
+                  value="medical_kb"
+                  required
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  aria-describedby="dataset-hint"
+                  data-error="dataset-error"
+                />
+                <div id="dataset-error" class="error-msg">Error: Dataset ID is required.</div>
+              </div>
+            </div>
+          </fieldset>
+        </form>
+
+        <div class="chat-log" id="chat-log" aria-label="Triage conversation history">
+          <div class="msg msg-assistant">
+            <div class="msg-meta">Assistant</div>
+            Describe your main symptom or upload a written lab/radiology report to start clinical intake.
+          </div>
+        </div>
+
+        <form id="intake-form" aria-labelledby="intake-heading" novalidate>
+          <fieldset>
+            <legend id="intake-heading">Mandatory Clinical Intake Parameters</legend>
+
+            <div class="field">
+              <label for="message-input">Symptom Description or Reply <span aria-hidden="true">*</span></label>
+              <span id="message-hint" class="hint">Describe how you feel in everyday words, or answer the assistant's current question.</span>
+              <textarea
+                id="message-input"
+                name="message"
+                required
+                minlength="2"
+                aria-describedby="message-hint"
+                data-error="message-error"
+                enterkeyhint="send"
+              ></textarea>
+              <div id="message-error" class="error-msg">Error: Please enter your symptom or reply (at least 2 characters).</div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="age-input">Patient Age (years)</label>
+                <span id="age-hint" class="hint">1 to 120 years</span>
+                <input
+                  id="age-input"
+                  name="age"
+                  type="number"
+                  min="1"
+                  max="120"
+                  inputmode="numeric"
+                  aria-describedby="age-hint"
+                  data-error="age-error"
+                />
+                <div id="age-error" class="error-msg">Error: Enter a valid age between 1 and 120.</div>
+              </div>
+
+              <div class="field">
+                <label for="sex-select">Biological Sex</label>
+                <span id="sex-hint" class="hint">Used for sex-specific clinical guidance &amp; labs</span>
+                <select id="sex-select" name="biological_sex" aria-describedby="sex-hint">
+                  <option value="">Select (or answer in chat)</option>
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                  <option value="other">Other / Intersex</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="duration-input">Symptom Duration</label>
+                <span id="duration-hint" class="hint">Example: 3 days, 2 weeks</span>
+                <input id="duration-input" name="duration" type="text" aria-describedby="duration-hint" />
+              </div>
+
+              <div class="field">
+                <label for="severity-input">Pain / Discomfort Severity (1–10)</label>
+                <span id="severity-hint" class="hint">1 = minimal, 10 = most severe</span>
+                <input
+                  id="severity-input"
+                  name="severity"
+                  type="number"
+                  min="1"
+                  max="10"
+                  inputmode="numeric"
+                  aria-describedby="severity-hint"
+                  data-error="severity-error"
+                />
+                <div id="severity-error" class="error-msg">Error: Severity must be between 1 and 10.</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="assoc-input">Associated Symptoms (comma-separated)</label>
+              <span id="assoc-hint" class="hint">Example: fever, nausea, dizziness — or type "none"</span>
+              <input id="assoc-input" name="associated_symptoms" type="text" aria-describedby="assoc-hint" />
+            </div>
+
+            <div class="field">
+              <label for="history-input">Existing Conditions, Medications &amp; Allergies</label>
+              <span id="history-hint" class="hint">Example: type 2 diabetes, metformin, penicillin allergy — or type "none"</span>
+              <input id="history-input" name="medical_history_and_meds" type="text" aria-describedby="history-hint" />
+            </div>
+
+            <div class="check-row">
+              <input id="telehealth-only" name="telehealth_only" type="checkbox" />
+              <label for="telehealth-only">Prefer telehealth-capable specialists only</label>
+            </div>
+
+            <div class="btn-row">
+              <button type="submit" id="send-turn-btn" class="btn-primary">Submit Clinical Turn</button>
+              <button type="button" id="new-session-btn" class="btn-secondary">Start New Session</button>
+            </div>
+          </fieldset>
+        </form>
+      </section>
+
+      <section class="card" id="verified-evidence-card">
+        <h2>Verified Medical Evidence &amp; Pre-Visit Report</h2>
+        <p class="muted" id="evidence-subtitle">Grounded clinical citations will appear here once intake finishes.</p>
+        <ul id="citation-list" class="citation-list"></ul>
+        <div class="btn-row" id="export-controls" hidden>
+          <button type="button" id="export-pdf-btn" class="btn-secondary">Download Pre-Visit PDF</button>
+          <button type="button" id="export-docx-btn" class="btn-secondary">Download Pre-Visit DOCX</button>
+        </div>
+      </section>
+    </main>
+
+    <aside aria-label="Written Reports and Matched Doctors">
+      <section class="card">
+        <h2>Written Lab &amp; Radiology Report OCR</h2>
+        <p class="muted">
+          Upload a written lab panel or radiology report (PDF, PNG, JPEG, BMP, or TIFF up to 20 MB). Text is extracted locally via native PDF parsing or Windows WinRT / Tesseract OCR.
+        </p>
+
+        <form id="report-form" aria-labelledby="report-form-title">
+          <div class="field">
+            <label for="report-file" id="report-form-title">Select Written Report File</label>
+            <span id="report-hint" class="hint">Extracted findings automatically attach to your active triage session.</span>
+            <input
+              id="report-file"
+              name="file"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,.bmp,.tif,.tiff,application/pdf,image/png,image/jpeg,image/bmp,image/tiff"
+              required
+              aria-describedby="report-hint"
+              data-error="report-file-error"
+            />
+            <div id="report-file-error" class="error-msg">Error: Choose a PDF or image report file first.</div>
+          </div>
+          <button type="submit" id="extract-report-btn" class="btn-secondary">Extract &amp; Attach Report</button>
+        </form>
+
+        <div id="report-results" style="margin-top: 1rem;"></div>
+      </section>
+
+      <section class="card">
+        <h2>Recommended Specialties &amp; Available Doctors</h2>
+        <p class="muted" id="doctors-subtitle">Matching human doctors and bookable slots appear after screening or specialty selection.</p>
+
+        <div class="field">
+          <label for="specialty-filter">Browse Specialty Directory</label>
+          <select id="specialty-filter" name="specialty_filter">
+            <option value="">All Specialties</option>
+            <option value="Cardiology">Cardiology</option>
+            <option value="Pulmonology">Pulmonology</option>
+            <option value="Neurology">Neurology</option>
+            <option value="Gastroenterology">Gastroenterology</option>
+            <option value="Oncology / Breast Surgery">Oncology / Breast Surgery</option>
+            <option value="Endocrinology">Endocrinology</option>
+            <option value="Nephrology & Urology">Nephrology &amp; Urology</option>
+            <option value="Dermatology">Dermatology</option>
+            <option value="Obstetrics & Gynecology">Obstetrics &amp; Gynecology</option>
+            <option value="Orthopedics">Orthopedics</option>
+            <option value="Psychiatry">Psychiatry</option>
+            <option value="Infectious Disease">Infectious Disease</option>
+            <option value="Emergency Medicine">Emergency Medicine</option>
+            <option value="Internal Medicine / Primary Care">Internal Medicine / Primary Care</option>
+          </select>
+        </div>
+
+        <ul id="doctor-list" class="doctor-list"></ul>
+      </section>
+    </aside>
+  </div>
+
+  <dialog id="book-dialog" aria-labelledby="book-dialog-title">
+    <h1 id="book-dialog-title">Confirm Doctor Appointment Slot</h1>
+    <p id="book-dialog-summary" class="muted"></p>
+    <form method="dialog" id="book-dialog-form">
+      <div class="field">
+        <label for="book-patient-name">Full Name <span aria-hidden="true">*</span></label>
+        <input id="book-patient-name" name="patient_name" type="text" autocomplete="name" required autofocus />
+      </div>
+      <div class="field">
+        <label for="book-patient-contact">Email or Phone <span aria-hidden="true">*</span></label>
+        <input id="book-patient-contact" name="patient_contact" type="text" autocomplete="email" required />
+      </div>
+      <div class="btn-row" style="justify-content: flex-end;">
+        <button type="submit" value="cancel" formnovalidate class="btn-secondary">Cancel</button>
+        <button type="submit" value="confirm" class="btn-primary">Confirm Booking</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer>
+    <p>AegisRAG Medical Phase 1 Reference Interface — Embeddable into the Medicare Healthcare Portal via <code>aegis-sdk.js</code> and REST endpoints.</p>
+  </footer>
+
+  <script type="module">
+    import { AegisClient } from './aegis-sdk.js';
+
+    const announcer = document.createElement('div');
+    announcer.setAttribute('aria-live', 'polite');
+    announcer.classList.add('visually-hidden');
+    document.body.append(announcer);
+
+    let announceTimer;
+    let announcedField;
+    const flagged = new WeakSet();
+    const announced = new WeakSet();
+
+    const linkError = (el, shown) => {
+      const errorId = el.dataset.error;
+      if (!errorId) return;
+      const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== errorId);
+      if (shown) ids.push(errorId);
+      if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+      else el.removeAttribute('aria-describedby');
+    };
+
+    const syncAria = (el, shouldAnnounce = false) => {
+      if (!el.matches?.('input, select, textarea') || !el.dataset.error) return;
+      const supportsUserInvalid = CSS.supports('selector(:user-invalid)');
+      const invalid = supportsUserInvalid ? el.matches(':user-invalid') : !el.validity.valid;
+      if (invalid) {
+        if (shouldAnnounce && !announced.has(el)) {
+          const errorEl = document.getElementById(el.dataset.error);
+          if (errorEl) {
+            clearTimeout(announceTimer);
+            announcer.textContent = '';
+            announcedField = el;
+            announceTimer = setTimeout(() => {
+              announcer.textContent = errorEl.textContent.trim();
+            }, 400);
+          }
+          announced.add(el);
+        }
+        el.setAttribute('aria-invalid', 'true');
+        linkError(el, true);
+        flagged.add(el);
+      } else if (flagged.has(el) || el.getAttribute('aria-invalid') !== 'true') {
+        el.setAttribute('aria-invalid', 'false');
+        linkError(el, false);
+        flagged.delete(el);
+        announced.delete(el);
+        if (announcedField === el) {
+          clearTimeout(announceTimer);
+          announcer.textContent = '';
+        }
+      }
+    };
+
+    document.querySelectorAll('input, select, textarea').forEach((el) => {
+      if (el.dataset.error) el.setAttribute('aria-invalid', 'false');
+    });
+    document.addEventListener('blur', (e) => syncAria(e.target, true), true);
+    document.addEventListener('input', (e) => {
+      if (e.target.hasAttribute?.('aria-invalid')) syncAria(e.target);
+    });
+    document.addEventListener('change', (e) => syncAria(e.target, true), true);
+    document.addEventListener('invalid', (e) => {
+      announced.add(e.target);
+      syncAria(e.target);
+    }, true);
+
+    const apiKeyInput = document.getElementById('api-key');
+    const datasetInput = document.getElementById('dataset-id');
+    const savedKey = localStorage.getItem('aegis_api_key');
+    apiKeyInput.value = savedKey || 'dev-aegis-key';
+    apiKeyInput.addEventListener('change', () => {
+      localStorage.setItem('aegis_api_key', apiKeyInput.value.trim());
+    });
+
+    function client() {
+      return new AegisClient({
+        endpoint: window.location.origin,
+        apiKey: apiKeyInput.value.trim(),
+        datasetId: datasetInput.value.trim() || 'medical_kb',
+      });
+    }
+
+    let activeSessionId = null;
+    let lastVerifiedAnswer = null;
+    let pendingSlot = null;
+
+    const chatLog = document.getElementById('chat-log');
+    const emergencyBanner = document.getElementById('emergency-alert');
+    const emergencyText = document.getElementById('emergency-text');
+    const emergencyFlags = document.getElementById('emergency-flags');
+    const progressEl = document.getElementById('intake-progress');
+    const progressPctLabel = document.getElementById('intake-pct-label');
+    const statusLabel = document.getElementById('intake-status-label');
+    const citationList = document.getElementById('citation-list');
+    const evidenceSub = document.getElementById('evidence-subtitle');
+    const exportControls = document.getElementById('export-controls');
+    const doctorList = document.getElementById('doctor-list');
+    const doctorsSub = document.getElementById('doctors-subtitle');
+    const reportResults = document.getElementById('report-results');
+    const bookDialog = document.getElementById('book-dialog');
+    const bookSummary = document.getElementById('book-dialog-summary');
+
+    function appendChat(role, text) {
+      const box = document.createElement('div');
+      box.className = `msg ${role === 'user' ? 'msg-user' : 'msg-assistant'}`;
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta';
+      meta.textContent = role === 'user' ? 'Patient' : 'Clinical Assistant';
+      const body = document.createElement('div');
+      body.textContent = text;
+      box.append(meta, body);
+      chatLog.append(box);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function syncIntakeFieldsToUi(st) {
+      if (!st) return;
+      if (st.age != null && !document.getElementById('age-input').value) {
+        document.getElementById('age-input').value = String(st.age);
+      }
+      if (st.biological_sex && !document.getElementById('sex-select').value) {
+        document.getElementById('sex-select').value = st.biological_sex;
+      }
+      if (st.duration && !document.getElementById('duration-input').value) {
+        document.getElementById('duration-input').value = st.duration;
+      }
+      if (st.severity != null && !document.getElementById('severity-input').value) {
+        document.getElementById('severity-input').value = String(st.severity);
+      }
+      if (st.associated_symptoms?.length && !document.getElementById('assoc-input').value) {
+        document.getElementById('assoc-input').value = st.associated_symptoms.join(', ');
+      }
+      if (st.medical_history_and_meds && !document.getElementById('history-input').value) {
+        document.getElementById('history-input').value = st.medical_history_and_meds;
+      }
+    }
+
+    function renderDoctors(docs) {
+      doctorList.textContent = '';
+      if (!docs || !docs.length) {
+        const empty = document.createElement('li');
+        empty.className = 'muted';
+        empty.textContent = 'No matching open slots found for this filter.';
+        doctorList.append(empty);
+        return;
+      }
+      for (const d of docs) {
+        const li = document.createElement('li');
+        li.className = 'doctor-card';
+
+        const title = document.createElement('h3');
+        title.textContent = `${d.full_name}, ${d.credentials}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'muted';
+        const specBadge = document.createElement('span');
+        specBadge.className = 'badge';
+        specBadge.textContent = d.specialty;
+        meta.append(specBadge, document.createTextNode(`${d.clinic_name} (${d.clinic_city}) • $${d.consultation_fee_usd}`));
+
+        const slotsWrap = document.createElement('div');
+        slotsWrap.className = 'slot-list';
+        for (const s of d.available_slots || []) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'slot-btn';
+          btn.textContent = `${s.starts_at.replace('T', ' ').replace(':00Z', ' UTC')} (${s.mode})`;
+          btn.addEventListener('click', () => {
+            pendingSlot = { doctor: d, slot: s };
+            bookSummary.textContent = `${d.full_name} (${d.specialty}) — ${s.starts_at} (${s.mode}) at ${d.clinic_name}`;
+            bookDialog.showModal();
+          });
+          slotsWrap.append(btn);
+        }
+
+        li.append(title, meta, slotsWrap);
+        doctorList.append(li);
+      }
+    }
+
+    function renderEvidence(va) {
+      citationList.textContent = '';
+      lastVerifiedAnswer = va || null;
+      if (!va || !va.citations || !va.citations.length) {
+        evidenceSub.textContent = 'No retrieved clinical citations yet.';
+        exportControls.hidden = true;
+        return;
+      }
+      evidenceSub.textContent = `${va.citations.length} grounded medical source chunk(s) verified.`;
+      exportControls.hidden = false;
+      va.citations.forEach((c, idx) => {
+        const li = document.createElement('li');
+        li.className = 'citation-item';
+        const head = document.createElement('div');
+        head.style.fontWeight = '700';
+        head.textContent = `[${idx + 1}] ${c.source_id} — ${c.section_path}`;
+        const quote = document.createElement('p');
+        quote.style.margin = '0.35rem 0 0';
+        quote.textContent = c.verbatim_quote;
+        li.append(head, quote);
+        citationList.append(li);
+      });
+    }
+
+    async function ensureSession() {
+      if (activeSessionId) return activeSessionId;
+      const snap = await client().startMedicalSession({});
+      activeSessionId = snap.session_id;
+      statusLabel.textContent = `Session ${activeSessionId}`;
+      return activeSessionId;
+    }
+
+    async function refreshHealthAndDoctors() {
+      const badge = document.getElementById('engine-status');
+      try {
+        const h = await client().health();
+        badge.textContent = `${h.embedding_backend} • ${h.total_indexed_chunks} chunks ready`;
+      } catch {
+        badge.textContent = 'Server unreachable';
+      }
+      try {
+        const spec = document.getElementById('specialty-filter').value || null;
+        const tele = document.getElementById('telehealth-only').checked;
+        const res = await client().listDoctors({ specialty: spec, telehealthOnly: tele, limit: 6 });
+        doctorsSub.textContent = `Showing ${res.count} specialist(s) via ${res.backend}.`;
+        renderDoctors(res.doctors);
+      } catch (err) {
+        doctorsSub.textContent = `Doctor lookup failed: ${err.message}`;
+      }
+    }
+
+    document.getElementById('specialty-filter').addEventListener('change', refreshHealthAndDoctors);
+    document.getElementById('telehealth-only').addEventListener('change', refreshHealthAndDoctors);
+
+    document.getElementById('new-session-btn').addEventListener('click', () => {
+      activeSessionId = null;
+      lastVerifiedAnswer = null;
+      emergencyBanner.hidden = true;
+      progressEl.value = 0;
+      progressPctLabel.textContent = '0% complete';
+      statusLabel.textContent = 'New session ready';
+      citationList.textContent = '';
+      exportControls.hidden = true;
+      chatLog.textContent = '';
+      appendChat('assistant', 'New clinical session started. Describe your symptoms or attach a written report.');
+      document.getElementById('intake-form').reset();
+    });
+
+    const msgTextarea = document.getElementById('message-input');
+    msgTextarea.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById('intake-form').requestSubmit();
+      }
+    });
+
+    document.getElementById('intake-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      if (!form.reportValidity()) return;
+
+      const btn = document.getElementById('send-turn-btn');
+      btn.disabled = true;
+      try {
+        const sid = await ensureSession();
+        const msg = msgTextarea.value.trim();
+        const ageVal = document.getElementById('age-input').value.trim();
+        const sexVal = document.getElementById('sex-select').value;
+        const durVal = document.getElementById('duration-input').value.trim();
+        const sevVal = document.getElementById('severity-input').value.trim();
+        const assocRaw = document.getElementById('assoc-input').value.trim();
+        const histVal = document.getElementById('history-input').value.trim();
+
+        const patch = {
+          age: ageVal ? Number(ageVal) : null,
+          biological_sex: sexVal || null,
+          duration: durVal || null,
+          severity: sevVal ? Number(sevVal) : null,
+          associated_symptoms: assocRaw
+            ? assocRaw.split(',').map((s) => s.trim()).filter(Boolean)
+            : null,
+          medical_history_and_meds: histVal || null,
+        };
+
+        appendChat('user', msg);
+        const resp = await client().sendMedicalTurn(sid, {
+          message: msg,
+          intakePatch: patch,
+          datasetId: datasetInput.value.trim() || 'medical_kb',
+          telehealthOnly: document.getElementById('telehealth-only').checked,
+        });
+
+        msgTextarea.value = '';
+        progressEl.value = resp.progress_pct;
+        progressPctLabel.textContent = `${resp.progress_pct}% complete`;
+        statusLabel.textContent = `Status: ${resp.status} (${resp.urgency})`;
+        syncIntakeFieldsToUi(resp.intake_state);
+
+        if (resp.triage?.emergency_triggered) {
+          emergencyBanner.hidden = false;
+          emergencyText.textContent = resp.triage.emergency_instructions || 'Seek emergency care immediately.';
+          emergencyFlags.textContent = '';
+          for (const rf of resp.triage.matched_red_flags || []) {
+            const li = document.createElement('li');
+            li.textContent = rf;
+            emergencyFlags.append(li);
+          }
+        } else {
+          emergencyBanner.hidden = true;
+        }
+
+        appendChat('assistant', resp.assistant_message);
+        renderEvidence(resp.verified_answer);
+
+        if (resp.matched_doctors?.length) {
+          doctorsSub.textContent = `Matched ${resp.matched_doctors.length} specialist(s) for urgency "${resp.urgency}".`;
+          renderDoctors(resp.matched_doctors);
+        }
+        announcer.textContent = `Triage updated: ${resp.status}`;
+      } catch (err) {
+        appendChat('assistant', `Error: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('report-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      if (!form.reportValidity()) return;
+      const fileInput = document.getElementById('report-file');
+      const file = fileInput.files?.[0];
+      if (!file) return;
+
+      const btn = document.getElementById('extract-report-btn');
+      btn.disabled = true;
+      try {
+        const sid = await ensureSession();
+        const out = await client().extractMedicalReport(file, { sessionId: sid });
+        const rep = out.report;
+        reportResults.textContent = '';
+        const box = document.createElement('div');
+        box.className = 'report-item';
+
+        const h = document.createElement('h3');
+        h.textContent = `${rep.filename} (${rep.extraction_method})`;
+
+        const summary = document.createElement('p');
+        summary.className = 'muted';
+        summary.textContent = `${rep.char_count} characters extracted${out.attached_to_session ? ' and attached to session' : ''}.`;
+
+        box.append(h, summary);
+        const highlights = [
+          ...(rep.highlights?.critical_flags || []).map((x) => `CRITICAL: ${x}`),
+          ...(rep.highlights?.impression_lines || []),
+          ...(rep.highlights?.abnormal_labs || []),
+        ];
+        if (highlights.length) {
+          const ul = document.createElement('ul');
+          for (const item of highlights.slice(0, 8)) {
+            const li = document.createElement('li');
+            li.textContent = item;
+            ul.append(li);
+          }
+          box.append(ul);
+        }
+        reportResults.append(box);
+        announcer.textContent = `Report ${rep.filename} extracted and attached.`;
+      } catch (err) {
+        reportResults.textContent = `Report OCR error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    bookDialog.addEventListener('close', async () => {
+      const choice = bookDialog.returnValue;
+      bookDialog.returnValue = '';
+      if (choice !== 'confirm' || !pendingSlot) {
+        pendingSlot = null;
+        return;
+      }
+      try {
+        const sid = await ensureSession();
+        const booked = await client().bookAppointment({
+          slotId: pendingSlot.slot.slot_id,
+          sessionId: sid,
+          patientName: document.getElementById('book-patient-name').value.trim(),
+          patientContact: document.getElementById('book-patient-contact').value.trim(),
+          preVisitNote: lastVerifiedAnswer ? lastVerifiedAnswer.answer.slice(0, 300) : 'AegisRAG Triage Referral',
+        });
+        appendChat(
+          'assistant',
+          `Appointment ${booked.booking_status}: ${booked.doctor_name} (${booked.specialty}) at ${booked.starts_at} (${booked.mode}) — ${booked.clinic_name}.`
+        );
+        announcer.textContent = `Booked appointment with ${booked.doctor_name}.`;
+        await refreshHealthAndDoctors();
+      } catch (err) {
+        appendChat('assistant', `Booking failed: ${err.message}`);
+      } finally {
+        pendingSlot = null;
+      }
+    });
+
+    async function triggerExport(format) {
+      if (!lastVerifiedAnswer) return;
+      const blob = await client().exportReport(lastVerifiedAnswer, {
+        format,
+        title: 'Medicare Pre-Visit Clinical Summary',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `medicare-previsit-summary.${format}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    document.getElementById('export-pdf-btn').addEventListener('click', () => triggerExport('pdf'));
+    document.getElementById('export-docx-btn').addEventListener('click', () => triggerExport('docx'));
+
+    refreshHealthAndDoctors();
+  </script>
+</body>
+</html>

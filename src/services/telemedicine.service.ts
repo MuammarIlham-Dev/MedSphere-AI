@@ -18,17 +18,7 @@ export interface TelemedicineJoinContext {
 
 export const telemedicineService = {
   videoAppointments: (): Promise<Appointment[]> =>
-    unwrap<Appointment[]>(supabase.from('appointments')
-      .select('*, doctors(specialty)')
-      .eq('type', 'video')
-      .not('status', 'in', '("cancelled","no_show")')
-      .order('scheduled_at', { ascending: true })
-      .limit(100)
-    ).then((rows: any[]) => rows.map((r) => ({
-      ...r,
-      specialty: r.doctors?.specialty,
-      doctors: undefined,
-    }))),
+    unwrap<Appointment[]>(supabase.rpc('get_my_video_appointments')),
 
   join: async (appointmentId: string): Promise<TelemedicineJoinContext> => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -62,6 +52,21 @@ export const telemedicineService = {
 
   end: (sessionId: string) =>
     unwrap(supabase.rpc('end_telemedicine_session', { p_session_id: sessionId })),
+
+  saveInCallNote: (input: {
+    appointmentId: string;
+    diagnosis?: string;
+    notes?: string;
+    carePlan?: string;
+  }) =>
+    unwrap<string>(
+      supabase.rpc('save_telemedicine_in_call_note', {
+        p_appointment_id: input.appointmentId,
+        p_diagnosis: input.diagnosis?.trim() || null,
+        p_notes: input.notes?.trim() || null,
+        p_care_plan: input.carePlan?.trim() || null,
+      }),
+    ),
 
   conversation: (appointmentId: string) =>
     unwrap(supabase.rpc('get_or_create_appointment_conversation', { p_appointment_id: appointmentId })),

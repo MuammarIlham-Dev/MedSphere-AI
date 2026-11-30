@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect, ReactNode } from 'react';
-import { cn } from '@/lib/utils';
 import { IoInformationCircleOutline } from 'react-icons/io5';
 
 interface PopoverProps {

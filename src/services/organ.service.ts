@@ -10,6 +10,35 @@ import type {
   TransplantSchedule,
 } from '@/types';
 
+export type OrganTransitStage =
+  | 'pending'
+  | 'team_dispatched'
+  | 'procured'
+  | 'in_transit'
+  | 'arrived_or'
+  | 'transplanted';
+
+export interface OrganMatchView extends OrganMatch {
+  procured_at?: string | null;
+  cold_ischemia_limit_hours?: number | null;
+  transit_stage?: OrganTransitStage | null;
+  transit_notes?: string | null;
+  donor_hla?: string[];
+  recipient_hla?: string[];
+  recipient_meld_score?: number | null;
+  recipient_hospital_id?: string | null;
+}
+
+export interface VerifiedHospitalOption {
+  id: string;
+  name: string;
+  city: string | null;
+}
+
+export interface RegisterRecipientExtendedInput extends RegisterRecipientInput {
+  meld_score?: number | null;
+}
+
 export const organService = {
   getOrganDonorProfile: async (): Promise<OrganDonor | null> => {
     const uid = (await supabase.auth.getUser()).data.user?.id;
@@ -88,7 +117,7 @@ export const organService = {
     ),
 
   listDonors: async (): Promise<OrganDonor[]> => {
-    const rows = await unwrap<any[]>(
+    const rows = await unwrap<Array<OrganDonor & { profiles?: { full_name?: string } | null }>>(
       supabase
         .from('organ_donors')
         .select('*, profiles(full_name)')
@@ -103,29 +132,84 @@ export const organService = {
     }));
   },
 
-  registerRecipient: async (input: RegisterRecipientInput): Promise<OrganRecipient> => {
-    const uid = (await supabase.auth.getUser()).data.user?.id;
-    return unwrap(supabase.from('organ_recipients').insert({ ...input, profile_id: uid }).select().single());
+  registerRecipient: async (input: RegisterRecipientExtendedInput): Promise<OrganRecipient> => {
+    const baseDiagnosis = input.diagnosis?.trim() || null;
+
+    return unwrap<OrganRecipient>(
+      supabase.rpc('register_organ_recipient', {
+        p_blood_group: input.blood_group,
+        p_organ_needed: input.organ_needed,
+        p_urgency: input.urgency,
+        p_hla: input.hla ?? [],
+        p_age: input.age ?? null,
+        p_city: input.city ?? null,
+        p_diagnosis: baseDiagnosis,
+        p_hospital_id: input.hospital_id ?? null,
+        p_digital_health_id: input.digital_health_id ?? null,
+        p_profile_id: input.profile_id ?? null,
+        p_meld_score: input.meld_score ?? null,
+      }),
+    );
   },
 
   /** Coordinator-only: invokes the SQL matching engine (assistive scoring). */
   runMatching: (donorId: string) =>
     unwrap<number>(supabase.rpc('run_organ_matching', { p_donor: donorId })),
 
-  listMatches: async (status?: string): Promise<OrganMatch[]> => {
+  listMatches: async (status?: string): Promise<OrganMatchView[]> => {
     let q = supabase.from('organ_matches')
-      .select(`*, organ_donors(profiles(full_name)), organ_recipients(priority_score, profiles(full_name))`)
+      .select(`*, organ_donors(hla, profiles(full_name)), organ_recipients(priority_score, meld_score, hospital_id, hla, profiles(full_name))`)
       .order('compatibility_score', { ascending: false }).limit(100);
     if (status) q = q.eq('status', status);
-    const rows = await unwrap<any[]>(q);
+    const rows = await unwrap<Array<OrganMatchView & {
+      organ_donors?: { hla?: unknown; profiles?: { full_name?: string } | null } | null;
+      organ_recipients?: {
+        priority_score?: number;
+        meld_score?: number | null;
+        hospital_id?: string | null;
+        hla?: unknown;
+        profiles?: { full_name?: string } | null;
+      } | null;
+    }>>(q);
     return rows.map((r) => ({
       ...r,
       donor_name: r.organ_donors?.profiles?.full_name,
       recipient_name: r.organ_recipients?.profiles?.full_name,
       recipient_priority: r.organ_recipients?.priority_score,
-      organ_donors: undefined, organ_recipients: undefined,
+      recipient_meld_score: r.organ_recipients?.meld_score ?? null,
+      recipient_hospital_id: r.organ_recipients?.hospital_id ?? null,
+      donor_hla: Array.isArray(r.organ_donors?.hla) ? r.organ_donors.hla.map(String) : [],
+      recipient_hla: Array.isArray(r.organ_recipients?.hla) ? r.organ_recipients.hla.map(String) : [],
+      organ_donors: undefined,
+      organ_recipients: undefined,
     }));
   },
+
+  listVerifiedHospitals: async (): Promise<VerifiedHospitalOption[]> => {
+    const res = await supabase
+      .from('hospitals')
+      .select('id, name, city')
+      .eq('verification', 'verified')
+      .order('name', { ascending: true })
+      .limit(200);
+    if (res.error) throw res.error;
+    return (res.data ?? []) as VerifiedHospitalOption[];
+  },
+
+  updateTransit: (input: {
+    matchId: string;
+    stage: OrganTransitStage;
+    procuredAt?: string | null;
+    notes?: string | null;
+  }) =>
+    unwrap<OrganMatchView>(
+      supabase.rpc('update_organ_transit', {
+        p_match_id: input.matchId,
+        p_stage: input.stage,
+        p_procured_at: input.procuredAt ?? null,
+        p_notes: input.notes?.trim() || null,
+      }),
+    ),
 
   /** Human review decision — the engine never auto-accepts. */
   review: (matchId: string, approve: boolean, notes: string) =>
@@ -136,7 +220,10 @@ export const organService = {
     })),
 
   listTransplantSchedules: async (): Promise<TransplantSchedule[]> => {
-    const rows = await unwrap<any[]>(
+    const rows = await unwrap<Array<TransplantSchedule & {
+      hospitals?: { name?: string | null } | null;
+      organ_matches?: { organ?: TransplantSchedule['organ'] } | null;
+    }>>(
       supabase
         .from('transplant_schedules')
         .select('*, hospitals(name), organ_matches(organ)')

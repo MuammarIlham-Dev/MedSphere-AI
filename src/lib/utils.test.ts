@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { timeAgo, generateSlots, initials } from './utils';
+import { timeAgo, generateSlots, initials, formatDoctorName, doctorInitials } from './utils';
 
 describe('utils', () => {
   describe('timeAgo', () => {
@@ -36,6 +36,23 @@ describe('utils', () => {
 
     it('handles single name', () => {
       expect(initials('John')).toBe('J');
+    });
+  });
+
+  describe('formatDoctorName & doctorInitials', () => {
+    it('does not double-prefix names that already have medical/academic titles', () => {
+      expect(formatDoctorName('Prof. Dr. Shirin Hasan')).toBe('Prof. Dr. Shirin Hasan');
+      expect(formatDoctorName('Assoc. Prof. Dr. Faruk Majumder')).toBe('Assoc. Prof. Dr. Faruk Majumder');
+      expect(formatDoctorName('Dr. Arif Karim')).toBe('Dr. Arif Karim');
+      expect(formatDoctorName('Rahman')).toBe('Dr. Rahman');
+      expect(formatDoctorName('')).toBe('Doctor');
+    });
+
+    it('strips leading titles when computing doctor initials', () => {
+      expect(doctorInitials('Prof. Dr. Shirin Hasan')).toBe('SH');
+      expect(doctorInitials('Assoc. Prof. Dr. Faruk Majumder')).toBe('FM');
+      expect(doctorInitials('Dr. Arif Karim')).toBe('AK');
+      expect(doctorInitials('Dr. Rahman')).toBe('R');
     });
   });
 

@@ -1,7 +1,14 @@
 import { supabase } from './supabase';
 import { ApiError } from './api';
+import { logger } from './logger';
 
-export type AiTaskType = 'symptom_check' | 'summarize_timeline' | 'forecast_demand';
+export type AiTaskType =
+  | 'symptom_check'
+  | 'summarize_timeline'
+  | 'forecast_demand'
+  | 'research_insights'
+  | 'draft_soap_note'
+  | 'extract_report_summary';
 
 export interface SymptomPayload {
   symptoms: string;
@@ -25,6 +32,39 @@ export interface AiForecastResponse {
   confidence: 'High' | 'Medium' | 'Low';
 }
 
+export interface SoapNotePayload {
+  bulletNotes: string;
+  vitals?: Record<string, string | number> | string;
+  diagnosisHint?: string;
+}
+
+export interface AiSoapNoteResponse {
+  subjective: string;
+  objective: string;
+  assessment: string;
+  care_plan: string;
+  disclaimer?: boolean;
+}
+
+export interface ReportSummaryPayload {
+  documentTitle: string;
+  rawText: string;
+}
+
+export interface ReportBiomarkerItem {
+  name: string;
+  value: string;
+  reference_range?: string;
+  status?: 'normal' | 'high' | 'low' | 'abnormal' | 'info';
+}
+
+export interface AiReportSummaryResponse {
+  summary: string;
+  biomarkers?: ReportBiomarkerItem[];
+  takeaways?: string[];
+  disclaimer: string;
+}
+
 export const aiService = {
   async invokeTask<T>(task: AiTaskType, payload: unknown): Promise<T> {
     const response = (await supabase.functions.invoke('ai-assistant', {
@@ -35,7 +75,7 @@ export const aiService = {
     const error = response.error;
     
     if (error) {
-      console.error('AI Edge Function Error:', error);
+      logger.error('AI Edge Function Error', error);
       throw new ApiError('AI_INVOCATION_FAILED', 'Failed to get a response from the AI assistant.');
     }
     
@@ -57,5 +97,13 @@ export const aiService = {
 
   async forecastDemand(history: unknown[]): Promise<AiForecastResponse> {
     return this.invokeTask<AiForecastResponse>('forecast_demand', { history });
-  }
+  },
+
+  async draftSoapNote(payload: SoapNotePayload): Promise<AiSoapNoteResponse> {
+    return this.invokeTask<AiSoapNoteResponse>('draft_soap_note', payload);
+  },
+
+  async extractReportSummary(payload: ReportSummaryPayload): Promise<AiReportSummaryResponse> {
+    return this.invokeTask<AiReportSummaryResponse>('extract_report_summary', payload);
+  },
 };

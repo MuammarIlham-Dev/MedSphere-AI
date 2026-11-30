@@ -1,31 +1,21 @@
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { handleOptions, jsonResponse } from '../_shared/cors.ts';
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
-
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+Deno.serve(async (req: Request) => {
+  const preflight = handleOptions(req);
+  if (preflight) return preflight;
+  if (req.method !== 'POST') return jsonResponse(req, { error: 'Method not allowed' }, 405);
 
   try {
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) return json({ error: "Missing Authorization header" }, 401);
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) return jsonResponse(req, { error: 'Missing Authorization header' }, 401);
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     if (!supabaseUrl || !anonKey || !serviceRoleKey) {
-      return json({ error: "Laboratory document service is not configured" }, 500);
+      return jsonResponse(req, { error: 'Laboratory document service is not configured' }, 503);
     }
 
     const userClient = createClient(supabaseUrl, anonKey, {
@@ -34,30 +24,35 @@ Deno.serve(async (req) => {
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
     const { data: { user }, error: userError } = await userClient.auth.getUser();
-    if (userError || !user) return json({ error: "Unauthorized" }, 401);
+    if (userError || !user) return jsonResponse(req, { error: 'Unauthorized' }, 401);
 
-    const body = await req.json().catch(() => ({}));
-    const reportId = typeof body.reportId === "string" ? body.reportId : "";
-    if (!reportId) return json({ error: "Missing reportId" }, 400);
+    const body = (await req.json().catch(() => ({}))) as { reportId?: unknown };
+    const reportId = typeof body.reportId === 'string' ? body.reportId : '';
+    if (!reportId) return jsonResponse(req, { error: 'Missing reportId' }, 400);
 
-    const { data: rows, error: accessError } = await userClient.rpc("authorize_lab_report_document", {
+    const { data: rows, error: accessError } = await userClient.rpc('authorize_lab_report_document', {
       p_report_id: reportId,
     });
-    if (accessError) return json({ error: accessError.message }, 403);
+    if (accessError) {
+      console.error('lab-report-document authorization denied:', accessError.code ?? 'unknown');
+      return jsonResponse(req, { error: 'Access denied to laboratory document' }, 403);
+    }
 
     const document = rows?.[0];
-    if (!document?.bucket || !document?.path) return json({ error: "Laboratory document unavailable" }, 404);
+    if (!document?.bucket || !document?.path) {
+      return jsonResponse(req, { error: 'Laboratory document unavailable' }, 404);
+    }
 
     const { data: signed, error: signedError } = await adminClient.storage
       .from(document.bucket)
       .createSignedUrl(document.path, 300);
 
     if (signedError || !signed?.signedUrl) {
-      console.error("lab-report-document signing error", signedError);
-      return json({ error: "Could not issue laboratory document URL" }, 502);
+      console.error('lab-report-document signing error');
+      return jsonResponse(req, { error: 'Could not issue laboratory document URL' }, 502);
     }
 
-    return json({
+    return jsonResponse(req, {
       signedUrl: signed.signedUrl,
       expiresInSeconds: 300,
       reportId: document.report_id,
@@ -66,7 +61,7 @@ Deno.serve(async (req) => {
       mime: document.mime,
     });
   } catch (error) {
-    console.error("lab-report-document error", error);
-    return json({ error: error instanceof Error ? error.message : "Laboratory document service failed" }, 500);
+    console.error('lab-report-document error:', error instanceof Error ? error.name : 'unknown');
+    return jsonResponse(req, { error: 'Laboratory document service failed' }, 500);
   }
 });

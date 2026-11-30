@@ -1,34 +1,38 @@
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import Ably from 'npm:ably';
-
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { handleOptions, jsonResponse, textResponse } from '../_shared/cors.ts';
+import { bloodCityChannel } from '../_shared/channels.ts';
 
 type EventAction = 'created' | 'closed' | 'response_changed' | 'coverage_changed';
+const ALLOWED_ACTIONS = new Set<EventAction>(['created', 'closed', 'response_changed', 'coverage_changed']);
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+Deno.serve(async (req: Request) => {
+  const preflight = handleOptions(req);
+  if (preflight) return preflight;
+  if (req.method !== 'POST') return textResponse(req, 'method not allowed', 405);
 
   const jwt = req.headers.get('Authorization')?.replace('Bearer ', '');
-  if (!jwt) return new Response('unauthorized', { status: 401, headers: CORS });
+  if (!jwt) return textResponse(req, 'unauthorized', 401);
 
-  const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-  const supabase = createClient(
-    supabaseUrl,
-    Deno.env.get('SUPABASE_ANON_KEY')!,
-    { global: { headers: { Authorization: `Bearer ${jwt}` } } }
-  );
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) return textResponse(req, 'service not configured', 503);
 
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) return new Response('unauthorized', { status: 401, headers: CORS });
+  const authClient = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+  });
 
-  const body = await req.json().catch(() => null) as { requestId?: string; action?: EventAction } | null;
-  if (!body?.requestId || !body.action) {
-    return new Response('requestId and action are required', { status: 400, headers: CORS });
+  const { data: { user }, error } = await authClient.auth.getUser();
+  if (error || !user) return textResponse(req, 'unauthorized', 401);
+
+  const body = (await req.json().catch(() => null)) as { requestId?: string; action?: EventAction } | null;
+  if (!body?.requestId || !body.action || !ALLOWED_ACTIONS.has(body.action)) {
+    return textResponse(req, 'valid requestId and action are required', 400);
   }
+
+  const supabase = createClient(supabaseUrl, serviceRoleKey);
 
   const { data: request } = await supabase
     .from('blood_requests')
@@ -37,7 +41,7 @@ Deno.serve(async (req) => {
     .maybeSingle();
 
   if (!request?.id || !request.hospital_id) {
-    return new Response('blood request not found', { status: 404, headers: CORS });
+    return textResponse(req, 'blood request not found', 404);
   }
 
   const { data: hospital } = await supabase
@@ -46,12 +50,20 @@ Deno.serve(async (req) => {
     .eq('id', request.hospital_id)
     .maybeSingle();
 
-  const { data: response } = await supabase
-    .from('blood_broadcast_responses')
-    .select('id,donor_id')
-    .eq('request_id', request.id)
-    .eq('donor_id', (await supabase.from('blood_donors').select('id').eq('profile_id', user.id).maybeSingle()).data?.id ?? '')
-    .limit(1);
+  const { data: donorRow } = await supabase
+    .from('blood_donors')
+    .select('id')
+    .eq('profile_id', user.id)
+    .maybeSingle();
+
+  const { data: response } = donorRow?.id
+    ? await supabase
+        .from('blood_broadcast_responses')
+        .select('id,donor_id')
+        .eq('request_id', request.id)
+        .eq('donor_id', donorRow.id)
+        .limit(1)
+    : { data: null };
 
   const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
   const { data: bank } = await supabase.from('blood_banks').select('id,owner_id,city,hospital_id').eq('owner_id', user.id).maybeSingle();
@@ -68,16 +80,16 @@ Deno.serve(async (req) => {
 
   const authorized =
     privileged ||
-    (hospitalOwner && ['created','closed','response_changed','coverage_changed'].includes(body.action)) ||
+    (hospitalOwner && ['created', 'closed', 'response_changed', 'coverage_changed'].includes(body.action)) ||
     (donorResponder && body.action === 'response_changed') ||
     (bankOperator && body.action === 'coverage_changed');
 
   if (!authorized || hospital?.verification !== 'verified') {
-    return new Response('forbidden', { status: 403, headers: CORS });
+    return textResponse(req, 'forbidden', 403);
   }
 
   const key = Deno.env.get('ABLY_API_KEY');
-  if (!key) return new Response('Ably is not configured', { status: 503, headers: CORS });
+  if (!key) return textResponse(req, 'Ably is not configured', 503);
 
   const payload = {
     requestId: request.id,
@@ -88,14 +100,12 @@ Deno.serve(async (req) => {
   };
 
   const rest = new Ably.Rest(key);
-  const channels = ['chat:blood:hospital:' + request.hospital_id];
-  if (hospital.city) channels.push('chat:blood:city:' + hospital.city.trim().toLowerCase());
+  const channels = [`chat:blood:hospital:${request.hospital_id}`];
+  if (hospital.city) channels.push(bloodCityChannel(hospital.city));
 
   await Promise.all(
-    channels.map((channel) => rest.channels.get(channel).publish('blood:broadcast', payload))
+    channels.map((channel) => rest.channels.get(channel).publish('blood:broadcast', payload)),
   );
 
-  return new Response(JSON.stringify({ published: true }), {
-    headers: { ...CORS, 'Content-Type': 'application/json' },
-  });
+  return jsonResponse(req, { published: true });
 });

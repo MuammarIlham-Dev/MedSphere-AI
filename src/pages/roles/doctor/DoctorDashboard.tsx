@@ -1,4 +1,6 @@
-/* eslint-disable @typescript-eslint/restrict-template-expressions, @typescript-eslint/no-confusing-void-expression, @typescript-eslint/no-non-null-assertion */
+import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { IoPeopleOutline, IoCheckmarkDoneOutline, IoTimeOutline, IoStarOutline } from 'react-icons/io5';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -6,15 +8,12 @@ import { KpiCard, Skeleton, EmptyState, PageHeader } from '@/components/ui/KpiCa
 import { FullPageLoader } from '@/components/ui/Spinner';
 import { PageTransition } from '@/components/transitions/PageTransition';
 import { formatTime } from '@/lib/utils';
-
-import { Link } from 'react-router-dom';
-import { IoPeopleOutline, IoCheckmarkDoneOutline, IoTimeOutline, IoStarOutline } from 'react-icons/io5';
 import { useTodayQueue, useUpdateAppointmentStatus } from '@/hooks/queries/useAppointmentQueries';
 import { useAuthStore } from '@/stores/authStore';
-import { useMyDoctor } from '@/hooks/queries/useDoctorQueries';
+import { useDoctorInpatientAdmissions, useMyDoctor } from '@/hooks/queries/useDoctorQueries';
+import { useHospitalsByCity } from '@/hooks/queries/useHospitalQueries';
 import { useUiStore } from '@/stores/uiStore';
 import type { Appointment, AppointmentStatus } from '@/types';
-import { useRef } from 'react';
 import { useReveal } from '@/lib/gsap';
 import { ScheduleSettings } from '@/components/doctor/ScheduleSettings';
 import { DoctorProfileSettings } from '@/components/doctor/DoctorProfileSettings';
@@ -22,7 +21,6 @@ import { DoctorAnalytics } from '@/components/doctor/DoctorAnalytics';
 import { DoctorOnboarding } from './DoctorOnboarding';
 import { PatientEhrModal } from '@/components/ehr/PatientEhrModal';
 import { DoctorCredentials } from '@/components/doctor/DoctorCredentials';
-import { useState } from 'react';
 
 const NEXT: Partial<Record<AppointmentStatus, AppointmentStatus>> = {
   booked: 'confirmed', confirmed: 'checked_in', checked_in: 'in_progress', in_progress: 'completed',
@@ -39,17 +37,26 @@ export default function DoctorDashboard() {
   const profile = useAuthStore((s) => s.profile);
   const toast = useUiStore((s) => s.toast);
   const { data: doctor, isLoading: isDoctorLoading } = useMyDoctor(profile?.id);
+  const verifiedDoctor = doctor?.verification === 'verified';
   const queue = useTodayQueue(doctor?.id);
+  const inpatientAdmissions = useDoctorInpatientAdmissions(verifiedDoctor);
+  const verifiedHospitals = useHospitalsByCity('');
   const setStatus = useUpdateAppointmentStatus();
   const rootRef = useRef<HTMLDivElement>(null);
   useReveal(rootRef);
 
   const [ehrPatient, setEhrPatient] = useState<{ patientId: string; patientName: string; appointmentId: string } | null>(null);
 
+  const affiliatedHospitalName = useMemo(() => {
+    if (!doctor?.hospital_id) return null;
+    return (verifiedHospitals.data ?? []).find((h) => h.id === doctor.hospital_id)?.name ?? 'Affiliated Hospital';
+  }, [verifiedHospitals.data, doctor?.hospital_id]);
+
   const items = queue.data ?? [];
   const current = items.find((a) => a.status === 'in_progress') ?? items.find((a) => a.status === 'checked_in');
   const done = items.filter((a) => a.status === 'completed').length;
   const activeCount = items.filter((a) => !['cancelled', 'no_show'].includes(a.status)).length;
+  const admittedCount = (inpatientAdmissions.data ?? []).length;
 
   if (isDoctorLoading) {
     return <FullPageLoader />;
@@ -60,6 +67,20 @@ export default function DoctorDashboard() {
     return (
       <PageTransition>
         <DoctorOnboarding profileId={profile.id} />
+      </PageTransition>
+    );
+  }
+
+  if (!doctor) {
+    return (
+      <PageTransition>
+        <PageHeader title="Today's practice" subtitle="Clinician profile unavailable" />
+        <Card className="p-6">
+          <EmptyState
+            title="Clinician profile unavailable"
+            hint="Sign in with a verified clinician account or complete doctor onboarding to manage your queue."
+          />
+        </Card>
       </PageTransition>
     );
   }
@@ -95,7 +116,20 @@ export default function DoctorDashboard() {
   return (
     <PageTransition>
       <div ref={rootRef}>
-      <PageHeader title="Today's practice" subtitle={doctor ? `${doctor.specialty} · ${activeCount} patients scheduled` : 'Loading…'} />
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <PageHeader
+          title="Today's practice"
+          subtitle={`${doctor.specialty} · ${activeCount} patients scheduled${affiliatedHospitalName ? ` · ${affiliatedHospitalName}` : ''}`}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          {affiliatedHospitalName && <Badge tone="success">Hospital Privileged</Badge>}
+          <Link to="/app/doctor/patients">
+            <Button variant="secondary" size="sm">
+              Inpatient Rounds & Patients{admittedCount > 0 ? ` (${admittedCount})` : ''}
+            </Button>
+          </Link>
+        </div>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="Patients today" value={activeCount} icon={<IoPeopleOutline className="h-5 w-5" />} />
         <KpiCard label="Completed" value={done} icon={<IoCheckmarkDoneOutline className="h-5 w-5" />} />

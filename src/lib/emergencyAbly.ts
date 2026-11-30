@@ -29,7 +29,7 @@ export function getEmergencyAbly(): Ably.Realtime {
         }
         const tokenRequest = await res.json();
         cb(null, tokenRequest);
-      } catch (err: any) {
+      } catch (err: unknown) {
         cb(err instanceof Error ? err.message : String(err), null);
       }
     },
@@ -38,6 +38,15 @@ export function getEmergencyAbly(): Ably.Realtime {
     suspendedRetryTimeout: 10_000,
   });
   return realtime;
+}
+
+export function normalizeCitySlug(city: string | null | undefined): string {
+  const normalized = (city ?? '').trim().toLowerCase();
+  return normalized || 'national';
+}
+
+export function sosOperatorChannel(city: string | null | undefined): string {
+  return `sos:operator:${normalizeCitySlug(city)}`;
 }
 
 export function emergencyChannel(name: string) {

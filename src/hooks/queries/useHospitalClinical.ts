@@ -34,3 +34,18 @@ export const useHospitalCheckIn = (hospitalId?: string) =>
 
 export const useHospitalNoShow = (hospitalId?: string) =>
   useHospitalClinicalMutation(({ appointmentId, reason }: { appointmentId: string; reason?: string }) => hospitalClinicalService.noShow(appointmentId, reason), hospitalId);
+
+export const useWalkInTriageAppointment = (hospitalId?: string) => {
+  const qc = useQueryClient();
+  const toast = useUiStore((s) => s.toast);
+  return useMutation({
+    mutationFn: (input: { patientDhi: string; doctorId: string; acuityLevel: number; reason: string }) =>
+      hospitalClinicalService.walkInTriage({ hospitalId: hospitalId!, ...input }),
+    onSuccess: () => {
+      invalidate(qc, hospitalId);
+      void qc.invalidateQueries({ queryKey: ['queue'] });
+      toast('success', 'Walk-in / ER triage appointment registered');
+    },
+    onError: (error: Error) => toast('error', error.message),
+  });
+};

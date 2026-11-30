@@ -1,6 +1,13 @@
 import { supabase } from '@/lib/supabase';
 import { unwrap, ApiError } from '@/lib/api';
-import type { Appointment, AppointmentStatus, BookAppointmentInput, ConsultationType } from '@/types';
+import type {
+  Appointment,
+  AppointmentFeedback,
+  AppointmentStatus,
+  BookAppointmentInput,
+  ConsultationType,
+  DoctorPublicReview,
+} from '@/types';
 
 export interface DoctorSchedule {
   id: string;
@@ -56,31 +63,17 @@ export const appointmentService = {
   },
 
   mine: (): Promise<Appointment[]> =>
-    unwrap(supabase.from('appointments')
-      .select('*, doctors(specialty, profiles(full_name))')
-      .order('scheduled_at', { ascending: true }).limit(100))
-      .then((rows: any[]) =>
-        rows.map((r) => ({
-          ...r,
-          doctor_name: r.doctors?.profiles?.full_name,
-          specialty: r.doctors?.specialty,
-          doctors: undefined
-        }))),
+    unwrap<Appointment[]>(supabase.rpc('get_my_appointments')),
 
   todayQueue: async (doctorId: string): Promise<Appointment[]> => {
     const day = DHakaToday();
 
-    return unwrap(supabase.from('appointments')
-      .select('*, profiles!appointments_patient_id_fkey(full_name)')
-      .eq('doctor_id', doctorId)
-      .eq('day', day)
-      .order('token_number'))
-      .then((rows: any[]) =>
-        rows.map((r) => ({
-          ...r,
-          patient_name: r.profiles?.full_name,
-          profiles: undefined
-        })));
+    return unwrap<Appointment[]>(
+      supabase.rpc('get_doctor_today_queue', {
+        p_doctor_id: doctorId,
+        p_day: day,
+      }),
+    );
   },
 
   setStatus: (id: string, status: AppointmentStatus, cancelReason?: string) =>
@@ -119,5 +112,46 @@ export const appointmentService = {
     unwrap(supabase.from('doctor_schedules')
       .upsert(schedule, { onConflict: 'doctor_id,weekday,type' })
       .select()
-      .single())
+      .single()),
+
+  getMyFeedback: async (appointmentIds: string[]): Promise<AppointmentFeedback[]> => {
+    if (appointmentIds.length === 0) return [];
+    return unwrap<AppointmentFeedback[]>(
+      supabase.from('appointment_feedback')
+        .select('*')
+        .in('appointment_id', appointmentIds),
+    );
+  },
+
+  submitFeedback: async (input: { appointmentId: string; rating: number; comment?: string }): Promise<AppointmentFeedback> =>
+    unwrap<AppointmentFeedback>(
+      supabase.from('appointment_feedback')
+        .upsert({
+          appointment_id: input.appointmentId,
+          rating: input.rating,
+          comment: input.comment?.trim() || null,
+        }, { onConflict: 'appointment_id' })
+        .select()
+        .single(),
+    ),
+
+  attachContext: (input: {
+    appointmentId: string;
+    intakeJson?: Record<string, unknown>;
+    referralId?: string | null;
+    dependentId?: string | null;
+  }): Promise<Appointment> =>
+    unwrap<Appointment>(
+      supabase.rpc('attach_appointment_context', {
+        p_appointment_id: input.appointmentId,
+        p_intake_json: input.intakeJson ?? {},
+        p_referral_id: input.referralId || null,
+        p_dependent_id: input.dependentId || null,
+      }),
+    ),
+
+  getDoctorPublicReviews: (doctorId: string): Promise<DoctorPublicReview[]> =>
+    unwrap<DoctorPublicReview[]>(
+      supabase.rpc('get_doctor_public_reviews', { p_doctor_id: doctorId }),
+    ),
 };

@@ -1,4 +1,3 @@
-import { Select } from '@/components/ui/Input';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { researchService } from '@/services/research.service';
@@ -10,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ChartCard } from '@/components/charts/ChartCard';
 import { PageTransition } from '@/components/transitions/PageTransition';
 import { ResearchAiInsights, DataExportPanel } from '@/components/research/ResearchInsights';
+import { useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
 import {
   IoFlaskOutline, IoSearchOutline, IoShieldCheckmarkOutline,
@@ -18,6 +18,8 @@ import {
 
 export default function ResearchDashboard() {
   const qc = useQueryClient();
+  const profile = useAuthStore((s) => s.profile);
+  const canCreateStudy = profile?.role === 'researcher';
   const toast = useUiStore((s) => s.toast);  // Ethics Proposals state
   const [newTitle, setNewTitle] = useState('');
   const [newPurpose, setNewPurpose] = useState('');
@@ -44,7 +46,7 @@ export default function ResearchDashboard() {
   const [diagnosisFilter, setDiagnosisFilter] = useState('');
   const [activeQuery, setActiveQuery] = useState<{ studyId: string; region: string; diagnosis: string } | null>(null);
 
-  const { data: cohortData, isLoading: loadingCohort } = useQuery({
+  const { data: cohortData, isLoading: loadingCohort, isError: cohortError, error: cohortErr } = useQuery({
     queryKey: ['cohort-stats', activeQuery],
     queryFn: () => {
       if (!activeQuery) return Promise.resolve([]);
@@ -89,36 +91,42 @@ export default function ResearchDashboard() {
         <div className="grid gap-6 lg:grid-cols-3">
           {/* Ethics Proposals Sidebar */}
           <div className="lg:col-span-1 space-y-6">
-            <Card>
-              <CardHeader title="Submit Study Proposal" subtitle="Requires Ethics Committee approval" />
-              <form
-                className="p-5 space-y-4"
-                onSubmit={(e) => { e.preventDefault(); submitMutation.mutate(); }}
-              >
-                <div>
-                  <label className="block text-sm font-medium mb-1">Study Title</label>
-                  <Input value={newTitle} onChange={e => { setNewTitle(e.target.value); }} required placeholder="e.g. Asthma Trends" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Purpose & Ethics Statement</label>
-                  <textarea
-                    className="w-full rounded-xl border border-border bg-white p-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:bg-slate-900"
-                    rows={3} required
-                    value={newPurpose} onChange={e => { setNewPurpose(e.target.value); }}
-                    placeholder="Describe how data will be used safely..."
-                  />
-                </div>
-                <Button type="submit" disabled={submitMutation.isPending || !newTitle || !newPurpose} className="w-full">
-                  Submit Proposal
-                </Button>
-              </form>
-            </Card>
+            {canCreateStudy ? (
+              <Card>
+                <CardHeader title="Submit Study Proposal" subtitle="Requires Ethics Committee approval" />
+                <form
+                  className="p-5 space-y-4"
+                  onSubmit={(e) => { e.preventDefault(); submitMutation.mutate(); }}
+                >
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Study Title</label>
+                    <Input value={newTitle} onChange={e => { setNewTitle(e.target.value); }} required placeholder="e.g. Asthma Trends" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Purpose & Ethics Statement</label>
+                    <textarea
+                      className="w-full rounded-xl border border-border bg-white p-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:bg-slate-900"
+                      rows={3} required
+                      value={newPurpose} onChange={e => { setNewPurpose(e.target.value); }}
+                      placeholder="Describe how data will be used safely..."
+                    />
+                  </div>
+                  <Button type="submit" disabled={submitMutation.isPending || !newTitle || !newPurpose} className="w-full">
+                    Submit Proposal
+                  </Button>
+                </form>
+              </Card>
+            ) : (
+              <Card>
+                <CardHeader title="Ethics Governance View" subtitle="Study submission is restricted to credentialed researchers; administrators review proposals in the Admin console." />
+              </Card>
+            )}
 
             <Card>
               <CardHeader title="My Studies" />
               <ul className="divide-y divide-slate-100 dark:divide-white/5">
                 {loadingStudies && <li className="p-5"><Skeleton className="h-10 w-full" /></li>}
-                {!loadingStudies && studies?.length === 0 && (
+                {!loadingStudies && !studies?.length && (
                   <li className="p-5"><EmptyState title="No studies yet" /></li>
                 )}
                 {studies?.map(study => (
@@ -180,7 +188,12 @@ export default function ResearchDashboard() {
                 {activeQuery && loadingCohort && (
                   <div className="flex justify-center items-center h-40"><Skeleton className="h-32 w-full max-w-md" /></div>
                 )}
-                {activeQuery && !loadingCohort && (!cohortData || cohortData.length === 0) && (
+                {activeQuery && !loadingCohort && cohortError && (
+                  <p className="rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm text-danger-700 dark:border-danger-900 dark:bg-danger-950/30 dark:text-danger-300">
+                    {cohortErr instanceof Error ? cohortErr.message : 'Unable to execute cohort query under current governance permissions.'}
+                  </p>
+                )}
+                {activeQuery && !loadingCohort && !cohortError && (!cohortData || cohortData.length === 0) && (
                   <EmptyState title="No results or suppressed" hint="Groups smaller than 5 distinct patients are suppressed. Results are limited to the study and residency scope authorized by the server." />
                 )}
                 {activeQuery && cohortData && cohortData.length > 0 && (

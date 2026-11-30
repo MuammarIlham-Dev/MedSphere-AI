@@ -1,0 +1,47 @@
+name: Emergency Escalation Cron
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emergency-escalation
+  cancel-in-progress: true
+
+jobs:
+  escalate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger emergency-escalation edge function
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          EMERGENCY_ESCALATION_SECRET: ${{ secrets.EMERGENCY_ESCALATION_SECRET }}
+        run: |
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${EMERGENCY_ESCALATION_SECRET:-}" ]; then
+            echo "Missing SUPABASE_URL or EMERGENCY_ESCALATION_SECRET configuration." >&2
+            exit 1
+          fi
+          case "$SUPABASE_URL" in
+            https://*) ;;
+            *)
+              echo "SUPABASE_URL must use https://." >&2
+              exit 1
+              ;;
+          esac
+          endpoint="${SUPABASE_URL%/}/functions/v1/emergency-escalation"
+          status=$(curl -sS --max-time 20 -o /tmp/escalation_response.json -w '%{http_code}' \
+            -X POST "$endpoint" \
+            -H "x-emergency-escalation-secret: ${EMERGENCY_ESCALATION_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{}')
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            echo "Emergency escalation endpoint returned HTTP $status" >&2
+            cat /tmp/escalation_response.json >&2 || true
+            exit 1
+          fi
+          cat /tmp/escalation_response.json

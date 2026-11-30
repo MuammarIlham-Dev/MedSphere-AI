@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { organService } from '@/services/organ.service';
+import { organService, type OrganTransitStage } from '@/services/organ.service';
 import { useUiStore } from '@/stores/uiStore';
 
 export function useOrganMatches(status?: string) {
@@ -126,5 +126,27 @@ export function useRegisterRecipient() {
     mutationFn: organService.registerRecipient,
     onSuccess: () => toast('success', 'Recipient added to waiting list'),
     onError: (e) => toast('error', e instanceof Error ? e.message : 'Registration failed'),
+  });
+}
+
+export function useVerifiedHospitals(enabled = true) {
+  return useQuery({
+    queryKey: ['verified-hospitals'],
+    queryFn: organService.listVerifiedHospitals,
+    enabled,
+  });
+}
+
+export function useUpdateOrganTransit() {
+  const qc = useQueryClient();
+  const toast = useUiStore((s) => s.toast);
+  return useMutation({
+    mutationFn: (input: { matchId: string; stage: OrganTransitStage; procuredAt?: string | null; notes?: string | null }) =>
+      organService.updateTransit(input),
+    onSuccess: () => {
+      toast('success', 'Organ chain-of-custody transit updated');
+      void qc.invalidateQueries({ queryKey: ['organ-matches'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to update transit status'),
   });
 }

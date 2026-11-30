@@ -18,8 +18,8 @@ export function useBloodRequestCoverage(requestId?: string, hospitalId?: string)
     if (!requestId || !hospitalId) return;
     const channel = bloodAblyChannel('chat:blood:hospital:' + hospitalId);
     const onEvent = () => void qc.invalidateQueries({ queryKey: ['blood-request-coverage', requestId] });
-    void channel.subscribe('blood:broadcast', onEvent);
-    return () => { void channel.unsubscribe('blood:broadcast', onEvent); };
+    Promise.resolve(channel.subscribe('blood:broadcast', onEvent)).catch(() => undefined);
+    return () => { Promise.resolve(channel.unsubscribe('blood:broadcast', onEvent)).catch(() => undefined); };
   }, [requestId, hospitalId, qc]);
 
   return query;
@@ -45,8 +45,8 @@ export function useBloodBankDonorCommitments(bankId?: string) {
       if (!active || !bank?.city) return;
       const channel = bloodAblyChannel('chat:blood:city:' + bank.city.trim().toLowerCase());
       const onEvent = () => void qc.invalidateQueries({ queryKey: ['blood-bank-donor-commitments', bankId] });
-      void channel.subscribe('blood:broadcast', onEvent);
-      cleanup = () => { void channel.unsubscribe('blood:broadcast', onEvent); };
+      Promise.resolve(channel.subscribe('blood:broadcast', onEvent)).catch(() => undefined);
+      cleanup = () => { Promise.resolve(channel.unsubscribe('blood:broadcast', onEvent)).catch(() => undefined); };
     };
     void resolve();
     return () => { active = false; cleanup?.(); };

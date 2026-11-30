@@ -20,7 +20,7 @@ export function useTodayQueue(doctorId: string | undefined) {
 
   useEffect(() => {
     if (!doctorId) return;
-    const ch = supabase.channel(`queue:${doctorId}`)
+    const ch = supabase.channel(`queue:${doctorId}:${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'appointments', filter: `doctor_id=eq.${doctorId}` },
@@ -111,10 +111,33 @@ export function useUpdateSchedule() {
 
   return useMutation({
     mutationFn: appointmentService.setSchedule,
-    onSuccess: (data: any) => {
+    onSuccess: (data) => {
       toast('success', 'Schedule updated');
       void qc.invalidateQueries({ queryKey: ['schedules', data.doctor_id] });
     },
     onError: (e) => toast('error', e instanceof Error ? e.message : 'Update failed'),
+  });
+}
+
+export function useAppointmentFeedback(appointmentIds: string[]) {
+  const key = appointmentIds.slice().sort().join(',');
+  return useQuery({
+    queryKey: ['appointment-feedback', key],
+    queryFn: () => appointmentService.getMyFeedback(appointmentIds),
+    enabled: appointmentIds.length > 0,
+  });
+}
+
+export function useSubmitAppointmentFeedback() {
+  const qc = useQueryClient();
+  const toast = useUiStore((s) => s.toast);
+  return useMutation({
+    mutationFn: appointmentService.submitFeedback,
+    onSuccess: () => {
+      toast('success', 'Thank you for rating your consultation');
+      void qc.invalidateQueries({ queryKey: ['appointment-feedback'] });
+      void qc.invalidateQueries({ queryKey: ['doctors'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to submit feedback'),
   });
 }

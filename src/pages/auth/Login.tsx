@@ -2,8 +2,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Tabs } from '@/components/ui/Tabs';
-import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -18,6 +18,7 @@ const emailSchema = z.object({
   password: z.string().min(8, 'Minimum 8 characters'),
 });
 type EmailForm = z.infer<typeof emailSchema>;
+const resetEmailSchema = z.string().trim().email('Enter a valid email');
 
 export default function Login() {
   const [mode, setMode] = useState<'email' | 'phone'>('email');
@@ -25,21 +26,45 @@ export default function Login() {
   const mfaRequired = useAuthStore((s) => s.mfaRequired);
   const [mfaStep, setMfaStep] = useState(() => searchParams.get('mfa') === '1' || mfaRequired);
   const [mfaCode, setMfaCode] = useState('');
+
+  useEffect(() => {
+    if (searchParams.get('mfa') === '1' || mfaRequired) {
+      setMfaStep(true);
+    }
+  }, [mfaRequired, searchParams]);
+  const [resetMode, setResetMode] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSent, setResetSent] = useState(false);
   const [phone, setPhone] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState('');
   const [captcha, setCaptcha] = useState<string>();
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useUiStore((s) => s.toast);
   const init = useAuthStore((s) => s.init);
+
+  const from = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+  const redirectTarget =
+    from?.pathname && from.pathname.startsWith('/app')
+      ? `${from.pathname}${from.search ?? ''}`
+      : '/app';
+  const redirectNotice =
+    from?.pathname === '/app/directory'
+      ? 'Please sign in to browse the Doctor Directory and book consultations.'
+      : from?.pathname === '/app/appointments'
+        ? 'Please sign in to view or book appointments.'
+        : from?.pathname
+          ? 'Please sign in to continue.'
+          : null;
 
   const { register, handleSubmit, formState: { errors } } = useForm<EmailForm>({ resolver: zodResolver(emailSchema) });
 
   const afterPrimaryAuth = async () => {
     if (await authService.needsMfaChallenge()) { setMfaStep(true); return; }
     await init();
-    navigate('/app', { replace: true });
+    navigate(redirectTarget, { replace: true });
   };
 
   const onEmail = async (values: EmailForm) => {
@@ -50,13 +75,26 @@ export default function Login() {
     await afterPrimaryAuth();
   };
 
+  const onRequestReset = async () => {
+    const parsedEmail = resetEmailSchema.safeParse(resetEmail);
+    if (!parsedEmail.success) {
+      toast('error', 'Enter a valid email address');
+      return;
+    }
+    setBusy(true);
+    const { error } = await authService.resetPassword(parsedEmail.data);
+    setBusy(false);
+    if (error) return toast('error', error.message);
+    setResetSent(true);
+  };
+
   const onMfa = async () => {
     setBusy(true);
     try {
       const { error } = await authService.verifyMfaTotp(mfaCode);
       if (error) throw error;
       await init();
-      navigate('/app', { replace: true });
+      navigate(redirectTarget, { replace: true });
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Invalid code');
     } finally { setBusy(false); }
@@ -65,9 +103,15 @@ export default function Login() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface-soft px-4 py-8 sm:p-4 dark:bg-surface-dark">
       <Card className="w-full max-w-md p-5 sm:p-8 shadow-card">
-        <h1 className="text-2xl font-semibold tracking-tight">{mfaStep ? 'Two-factor verification' : 'Welcome back'}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {mfaStep ? 'Two-factor verification' : resetMode ? 'Reset password' : 'Welcome back'}
+        </h1>
         <p className="mt-1 text-sm text-slate-500">
-          {mfaStep ? 'Enter the 6-digit code from your authenticator app.' : 'Sign in to your MedSphere account.'}
+          {mfaStep
+            ? 'Enter the 6-digit code from your authenticator app.'
+            : resetMode
+              ? 'We will email a password recovery link to your verified account address.'
+              : 'Sign in to your MedSphere account.'}
         </p>
 
         {mfaStep ? (
@@ -75,15 +119,77 @@ export default function Login() {
             <Input label="Authenticator code" inputMode="numeric" maxLength={6} value={mfaCode}
               onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" autoFocus />
             <Button className="w-full" loading={busy} disabled={mfaCode.length !== 6} onClick={() => void onMfa()}>Verify</Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full"
+              disabled={busy}
+              onClick={() => void useAuthStore.getState().signOut().then(() => { setMfaStep(false); setMfaCode(''); })}
+            >
+              Sign out / Use another account
+            </Button>
+          </div>
+        ) : resetMode ? (
+          <div className="mt-6 space-y-4">
+            {resetSent ? (
+              <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                If an account exists for {resetEmail}, a password recovery link has been sent to your inbox.
+              </p>
+            ) : (
+              <>
+                <Input
+                  id="reset_email"
+                  label="Account email"
+                  type="email"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="you@example.com"
+                />
+                <Button type="button" className="w-full" loading={busy} onClick={() => void onRequestReset()}>
+                  Send reset link
+                </Button>
+              </>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full"
+              onClick={() => {
+                setResetMode(false);
+                setResetSent(false);
+              }}
+            >
+              Back to sign in
+            </Button>
           </div>
         ) : (
           <>
+            {redirectNotice && (
+              <div
+                role="status"
+                className="mt-4 rounded-xl border border-brand-200 bg-brand-50/70 px-3.5 py-2.5 text-xs font-medium text-brand-800 dark:border-brand-900/50 dark:bg-brand-950/30 dark:text-brand-200"
+              >
+                {redirectNotice}
+              </div>
+            )}
             <div className="mt-6"><Tabs tabs={[{ id: 'email', label: 'Email' }, { id: 'phone', label: 'Phone OTP' }]} active={mode} onChange={setMode} /></div>
 
             {mode === 'email' ? (
               <form onSubmit={handleSubmit(onEmail)} className="mt-5 space-y-4" noValidate>
                 <Input id="email" label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
                 <Input id="password" label="Password" type="password" autoComplete="current-password" error={errors.password?.message} {...register('password')} />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetMode(true);
+                      setResetSent(false);
+                    }}
+                    className="text-xs font-medium text-brand-600 hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <Turnstile onVerify={setCaptcha} />
                 <Button type="submit" className="w-full" loading={busy}>Sign in</Button>
               </form>
@@ -148,7 +254,7 @@ export default function Login() {
                         localStorage.setItem('dev_bypass', '1');
                         localStorage.setItem('dev_role', item.role);
                         await init();
-                        void navigate('/app', { replace: true });
+                        void navigate(redirectTarget, { replace: true });
                       }}
                       className="rounded-lg border border-amber-200 bg-white/90 px-2 py-1.5 text-xs font-medium text-amber-900 shadow-sm transition hover:bg-amber-100 dark:border-amber-800/80 dark:bg-slate-900 dark:text-amber-200"
                     >

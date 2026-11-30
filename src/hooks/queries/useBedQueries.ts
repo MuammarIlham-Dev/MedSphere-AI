@@ -125,3 +125,19 @@ export const useDischargeAdmission = (hospitalId?: string) => {
     onSuccess: () => invalidate(queryClient, hospitalId),
   });
 };
+
+export const useSetHospitalBedStatus = (hospitalId?: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      bedId,
+      status,
+      notes,
+    }: {
+      bedId: string;
+      status: 'available' | 'cleaning' | 'maintenance' | 'blocked';
+      notes?: string;
+    }) => bedService.setStatus(bedId, status, notes),
+    onSuccess: () => invalidate(queryClient, hospitalId),
+  });
+};

@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { Badge } from '@/components/ui/Badge';
+import { assessLabResultStatus, detectNumericFlag } from '@/components/laboratory/LabResultView';
 import {
   createEmptyLabResult,
   type LabAbnormalFlag,
@@ -10,6 +12,8 @@ interface Props {
   value: StructuredLabResult;
   onChange: (value: StructuredLabResult) => void;
   readOnly?: boolean;
+  isCritical?: boolean;
+  onCriticalChange?: (isCritical: boolean) => void;
 }
 
 const flags: Array<LabAbnormalFlag | ''> = [
@@ -22,19 +26,67 @@ const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2
 const safeType = (value: string): LabResultType =>
   value === 'qualitative' || value === 'text' || value === 'panel' ? value : 'numeric';
 
-export function LabResultEditor({ value, onChange, readOnly = false }: Props) {
+export function LabResultEditor({ value, onChange, readOnly = false, isCritical, onCriticalChange }: Props) {
   const [analyteJson, setAnalyteJson] = useState(() => JSON.stringify(value.analytes, null, 2));
   const [analyteError, setAnalyteError] = useState<string | null>(null);
+  const [manualCritical, setManualCritical] = useState(Boolean(isCritical));
+  const criticalToggleId = useId();
 
-  const setField = <K extends keyof StructuredLabResult>(key: K, next: StructuredLabResult[K]) =>
-    onChange({ ...value, [key]: next });
+  const effectiveCriticalProp = isCritical !== undefined ? isCritical : manualCritical;
+  const assessment = assessLabResultStatus(value, effectiveCriticalProp);
+
+  const emitChange = (next: StructuredLabResult, nextCriticalOverride?: boolean) => {
+    const nextAssess = assessLabResultStatus(next, nextCriticalOverride);
+    onChange(next);
+    if (onCriticalChange) {
+      onCriticalChange(nextAssess.isCritical);
+    } else {
+      setManualCritical(nextAssess.isCritical);
+    }
+  };
+
+  const syncNumericAndEmit = (next: StructuredLabResult) => {
+    const autoFlag = next.result_type === 'numeric'
+      ? detectNumericFlag(next.value, next.reference_range.low, next.reference_range.high)
+      : null;
+    const shouldAutoAssign =
+      autoFlag !== null &&
+      (next.abnormal_flag === null ||
+        next.abnormal_flag === 'normal' ||
+        next.abnormal_flag === 'low' ||
+        next.abnormal_flag === 'high' ||
+        next.abnormal_flag === 'critical_low' ||
+        next.abnormal_flag === 'critical_high');
+    const updated = shouldAutoAssign ? { ...next, abnormal_flag: autoFlag } : next;
+    const autoCritical = autoFlag === 'critical_low' || autoFlag === 'critical_high';
+    emitChange(updated, autoCritical ? true : undefined);
+  };
+
+  const setField = <K extends keyof StructuredLabResult>(key: K, next: StructuredLabResult[K]) => {
+    const updated = { ...value, [key]: next };
+    if (key === 'value') {
+      syncNumericAndEmit(updated);
+      return;
+    }
+    if (key === 'abnormal_flag') {
+      const flagCrit = next === 'critical_low' || next === 'critical_high';
+      emitChange(updated, flagCrit);
+      return;
+    }
+    emitChange(updated, effectiveCriticalProp);
+  };
 
   const updateRange = (key: 'low' | 'high' | 'text', raw: string) => {
     const next =
       key === 'text'
         ? raw || null
         : raw.trim() === '' ? null : Number(raw);
-    onChange({ ...value, reference_range: { ...value.reference_range, [key]: next } });
+    const updated = { ...value, reference_range: { ...value.reference_range, [key]: next } };
+    if (key === 'low' || key === 'high') {
+      syncNumericAndEmit(updated);
+      return;
+    }
+    emitChange(updated, effectiveCriticalProp);
   };
 
   const updateAnalytes = (raw: string) => {
@@ -46,14 +98,68 @@ export function LabResultEditor({ value, onChange, readOnly = false }: Props) {
         throw new Error('Each analyte must be an object with a name');
       }
       setAnalyteError(null);
-      onChange({ ...value, analytes: parsed as StructuredLabResult['analytes'] });
+      emitChange({ ...value, analytes: parsed as StructuredLabResult['analytes'] });
     } catch (error) {
       setAnalyteError(error instanceof Error ? error.message : 'Invalid analyte JSON');
     }
   };
 
+  const toggleCritical = (checked: boolean) => {
+    let nextFlag = value.abnormal_flag;
+    if (checked) {
+      if (nextFlag !== 'critical_low' && nextFlag !== 'critical_high') {
+        const numericVal = typeof value.value === 'number' ? value.value : null;
+        const low = value.reference_range.low;
+        nextFlag = numericVal !== null && low !== null && numericVal < low ? 'critical_low' : 'critical_high';
+      }
+    } else if (nextFlag === 'critical_low' || nextFlag === 'critical_high') {
+      const autoFlag = detectNumericFlag(value.value, value.reference_range.low, value.reference_range.high);
+      nextFlag = autoFlag && autoFlag !== 'critical_low' && autoFlag !== 'critical_high'
+        ? autoFlag
+        : nextFlag === 'critical_low'
+          ? 'low'
+          : 'high';
+    }
+    const updated = { ...value, abnormal_flag: nextFlag };
+    onChange(updated);
+    if (onCriticalChange) {
+      onCriticalChange(checked);
+    } else {
+      setManualCritical(checked);
+    }
+  };
+
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 dark:border-white/10 dark:bg-surface-dark-muted/60">
+        <div className="flex flex-wrap items-center gap-2">
+          {assessment.isCritical ? (
+            <Badge tone="danger">CRITICAL / PANIC VALUE</Badge>
+          ) : assessment.isOutOfRange ? (
+            <Badge tone="warning">Out of Range</Badge>
+          ) : value.value !== null && value.value !== '' ? (
+            <Badge tone="success">Within Reference Range</Badge>
+          ) : (
+            <Badge tone="neutral">Awaiting Result Value</Badge>
+          )}
+          {assessment.reason && (
+            <span className="text-xs text-slate-600 dark:text-slate-300">{assessment.reason}</span>
+          )}
+        </div>
+        {!readOnly && (
+          <label htmlFor={criticalToggleId} className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+            <input
+              id={criticalToggleId}
+              type="checkbox"
+              checked={assessment.isCritical}
+              onChange={(e) => toggleCritical(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 accent-red-600"
+            />
+            <span>Flag as Critical / Panic Value</span>
+          </label>
+        )}
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-medium">
           Result type
@@ -67,7 +173,7 @@ export function LabResultEditor({ value, onChange, readOnly = false }: Props) {
                 : next === 'numeric'
                   ? (typeof value.value === 'number' ? value.value : value.value === null || value.value === '' || Number.isNaN(Number(value.value)) ? null : Number(value.value))
                   : (value.value === null ? null : String(value.value));
-              onChange({ ...value, result_type: next, value: nextValue });
+              emitChange({ ...value, result_type: next, value: nextValue }, effectiveCriticalProp);
               if (next !== 'panel') setAnalyteError(null);
             }}
             className={inputClass + ' mt-1'}
@@ -85,6 +191,7 @@ export function LabResultEditor({ value, onChange, readOnly = false }: Props) {
             <input
               disabled={readOnly}
               type={value.result_type === 'numeric' ? 'number' : 'text'}
+              step="any"
               value={value.value ?? ''}
               onChange={(e) => setField('value', value.result_type === 'numeric' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)}
               className={inputClass + ' mt-1'}
@@ -104,11 +211,11 @@ export function LabResultEditor({ value, onChange, readOnly = false }: Props) {
         </label>
         <label className="text-sm font-medium">
           Reference low
-          <input disabled={readOnly} type="number" value={value.reference_range.low ?? ''} onChange={(e) => updateRange('low', e.target.value)} className={inputClass + ' mt-1'} />
+          <input disabled={readOnly} type="number" step="any" value={value.reference_range.low ?? ''} onChange={(e) => updateRange('low', e.target.value)} className={inputClass + ' mt-1'} />
         </label>
         <label className="text-sm font-medium">
           Reference high
-          <input disabled={readOnly} type="number" value={value.reference_range.high ?? ''} onChange={(e) => updateRange('high', e.target.value)} className={inputClass + ' mt-1'} />
+          <input disabled={readOnly} type="number" step="any" value={value.reference_range.high ?? ''} onChange={(e) => updateRange('high', e.target.value)} className={inputClass + ' mt-1'} />
         </label>
         <label className="text-sm font-medium">
           Abnormal flag

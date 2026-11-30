@@ -13,6 +13,15 @@ export function useLaboratoryWorkspace() {
   return useQuery({ queryKey: ['laboratory-workspace'], queryFn: laboratoryService.workspace, refetchInterval: 30_000 });
 }
 
+export function useMyLaboratoryStatus(enabled = true) {
+  return useQuery({
+    queryKey: ['my-laboratory-status'],
+    queryFn: laboratoryService.myStatus,
+    enabled,
+    refetchInterval: 30_000,
+  });
+}
+
 export function useLaboratoryMembers(labId?: string, enabled = true) {
   return useQuery({ queryKey: ['laboratory-members', labId], queryFn: () => laboratoryService.members(labId!), enabled: !!labId && enabled });
 }
@@ -24,7 +33,7 @@ export function useAddLaboratoryMember() {
 
 export function useRemoveLaboratoryMember() {
   const qc = useQueryClient(); const toast = useUiStore((s) => s.toast);
-  return useMutation({ mutationFn: ({ memberId, labId }: { memberId: string; labId: string }) => laboratoryService.removeMember(memberId), onSuccess: (_, v) => { void qc.invalidateQueries({ queryKey:['laboratory-members', v.labId] }); toast('success','Laboratory staff access removed'); }, onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to remove laboratory staff') });
+  return useMutation({ mutationFn: ({ memberId, labId: _labId }: { memberId: string; labId: string }) => laboratoryService.removeMember(memberId), onSuccess: (_, v) => { void qc.invalidateQueries({ queryKey:['laboratory-members', v.labId] }); toast('success','Laboratory staff access removed'); }, onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to remove laboratory staff') });
 }
 
 export function useLaboratoryReportArchive(labId?: string, enabled = true) {
@@ -40,7 +49,7 @@ export function useAmendLabReport() {
   const qc = useQueryClient();
   const toast = useUiStore((s) => s.toast);
   return useMutation({
-    mutationFn: (input: { reportId: string; result: import('@/types/laboratory').StructuredLabResult; amendmentReason: string; file?: File | null }) =>
+    mutationFn: (input: { reportId: string; result: import('@/types/laboratory').StructuredLabResult; amendmentReason: string; isCritical?: boolean; file?: File | null }) =>
       laboratoryService.amendReport(input),
     onSuccess: () => { invalidate(qc); toast('success', 'Amendment created and queued for independent verification'); },
     onError: (error: Error) => toast('error', error.message),
@@ -76,11 +85,22 @@ export function useAdvanceSampleStatus() {
   });
 }
 
+export function useRejectLabSample() {
+  const qc = useQueryClient();
+  const toast = useUiStore((s) => s.toast);
+  return useMutation({
+    mutationFn: ({ itemId, reason }: { itemId: string; reason: string }) =>
+      laboratoryService.rejectSample(itemId, reason),
+    onSuccess: () => { invalidate(qc); toast('success', 'Sample rejected and re-collection requested'); },
+    onError: (error: Error) => toast('error', error.message),
+  });
+}
+
 export function useCreateLabReport() {
   const qc = useQueryClient();
   const toast = useUiStore((s) => s.toast);
   return useMutation({
-    mutationFn: (input: { orderId: string; testId: string; result: import('@/types/laboratory').StructuredLabResult; file?: File | null }) =>
+    mutationFn: (input: { orderId: string; testId: string; result: import('@/types/laboratory').StructuredLabResult; isCritical?: boolean; file?: File | null }) =>
       laboratoryService.createReport(input),
     onSuccess: () => { invalidate(qc); toast('success', 'Laboratory report created'); },
     onError: (error: Error) => toast('error', error.message),
@@ -103,6 +123,28 @@ export function useDeliverLabReport() {
   return useMutation({
     mutationFn: ({ reportId }: { reportId: string }) => laboratoryService.deliverReport(reportId),
     onSuccess: () => { invalidate(qc); toast('success', 'Laboratory report delivered'); },
+    onError: (error: Error) => toast('error', error.message),
+  });
+}
+
+export function useLabQcLogs(labId?: string, enabled = true) {
+  return useQuery({
+    queryKey: ['lab-qc-logs', labId],
+    queryFn: () => laboratoryService.qcLogs(labId!),
+    enabled: !!labId && enabled,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useLogLabQc() {
+  const qc = useQueryClient();
+  const toast = useUiStore((s) => s.toast);
+  return useMutation({
+    mutationFn: laboratoryService.logQc,
+    onSuccess: (_, v) => {
+      void qc.invalidateQueries({ queryKey: ['lab-qc-logs', v.laboratoryId] });
+      toast('success', 'Analyzer QC run logged');
+    },
     onError: (error: Error) => toast('error', error.message),
   });
 }

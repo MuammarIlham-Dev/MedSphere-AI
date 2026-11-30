@@ -4,15 +4,40 @@ import { Badge } from '@/components/ui/Badge';
 import { EmptyState, PageHeader } from '@/components/ui/KpiCard';
 import { PageTransition } from '@/components/transitions/PageTransition';
 import { cn } from '@/lib/utils';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  IoMedkitOutline, IoNavigateOutline, IoCheckmarkCircle, IoLocationOutline,
-  IoFlameOutline, IoCarOutline, IoShieldCheckmarkOutline, IoPulseOutline, IoWarningOutline,
+  IoMedkitOutline,
+  IoNavigateOutline,
+  IoCheckmarkCircle,
+  IoLocationOutline,
+  IoFlameOutline,
+  IoCarOutline,
+  IoShieldCheckmarkOutline,
+  IoPulseOutline,
+  IoWarningOutline,
+  IoVolumeMuteOutline,
+  IoHeartOutline,
+  IoCallOutline,
+  IoCloudOfflineOutline,
+  IoCloseCircleOutline,
 } from 'react-icons/io5';
-import { useSOS, useActiveEmergency, useAmbulanceTrack } from '@/hooks/queries/useEmergencyQueries';
+import {
+  useSOS,
+  useActiveEmergency,
+  useAmbulanceTrack,
+  useCancelMyEmergency,
+  useSetEmergencySilentMode,
+} from '@/hooks/queries/useEmergencyQueries';
 import { useMyEmergencyAgencyResponse } from '@/hooks/queries/useEmergencyAgencyQueries';
+import { usePatientClinicalProfile } from '@/hooks/queries/useEhrQueries';
 import { useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
+import {
+  clearOfflineMedicalId,
+  loadOfflineMedicalId,
+  saveOfflineMedicalId,
+  type OfflineMedicalIdSnapshot,
+} from '@/lib/offlineMedicalId';
 
 const STEPS = ['active', 'dispatched', 'on_scene', 'transporting', 'arrived', 'resolved'] as const;
 
@@ -23,15 +48,82 @@ const SCENARIOS = [
   { value: 'police', label: 'Police', icon: IoShieldCheckmarkOutline, hint: 'Crime, violence, immediate safety threat' },
 ] as const;
 
+type ScenarioType = (typeof SCENARIOS)[number]['value'];
+
+const FIRST_AID_GUIDES: Record<ScenarioType, {
+  title: string;
+  steps: string[];
+  avoid: string;
+}> = {
+  medical: {
+    title: 'Cardiac, Unresponsive & Acute Medical Triage',
+    steps: [
+      'Check responsiveness & breathing for no more than 10 seconds.',
+      'If unresponsive and not breathing normally, start Hands-Only CPR at 110 BPM (center of chest, 5–6 cm depth, full recoil).',
+      'If breathing normally while unconscious, place in side-lying recovery position and keep airway clear.',
+      'For severe bleeding, apply continuous firm direct pressure with clean cloth.',
+    ],
+    avoid: 'Do NOT give food, water, or oral pills to an unconscious or drowsy person.',
+  },
+  accident: {
+    title: 'Trauma, Road Crash & Spinal Immobilization',
+    steps: [
+      'Turn on hazard lights / secure the perimeter before approaching traffic.',
+      'Keep head and neck aligned still; reassure the injured person not to sit up.',
+      'Control arterial/heavy bleeding using direct pressure; apply tourniquet high above limb bleed only if life-threatening bleed persists.',
+      'Keep patient warm with jacket/blanket to prevent hypothermia shock.',
+    ],
+    avoid: 'Do NOT remove an embedded object or motorcycle helmet unless airway is blocked.',
+  },
+  fire: {
+    title: 'Smoke Inhalation & Thermal Burn First Aid',
+    steps: [
+      'Stay low below rising smoke layer; cover nose/mouth with damp cloth and evacuate immediately.',
+      'If clothing catches fire: Stop, Drop, and Roll while smothering flames.',
+      'Cool thermal burns under cool (not ice-cold) running water for at least 20 minutes.',
+      'Cover cooled burn loosely with clean cling film or sterile non-fluffy dressing.',
+    ],
+    avoid: 'Do NOT apply ice, toothpaste, butter, oil, or pop burn blisters.',
+  },
+  police: {
+    title: 'Personal Safety & Discreet Protection Protocol',
+    steps: [
+      'Enable Silent SOS mode to mute alerts and share discreet text notes with dispatchers.',
+      'Move behind locked doors or solid cover out of direct line of sight.',
+      'Silence phone ringer/vibration and dim screen brightness.',
+      'Share exact floor, room, or landmark details in the Silent SOS note when safe.',
+    ],
+    avoid: 'Do NOT confront armed threats or reveal your hiding location aloud.',
+  },
+};
+
+const CPR_INTERVAL_MS = Math.round(60_000 / 110); // ~545ms -> 110 BPM
+
 export default function EmergencySOS() {
   const profile = useAuthStore((s) => s.profile);
+  const authStatus = useAuthStore((s) => s.status);
   const toast = useUiStore((s) => s.toast);
   const sos = useSOS();
+  const cancelEmergency = useCancelMyEmergency();
+  const updateSilentMode = useSetEmergencySilentMode();
   const { data: emergency } = useActiveEmergency();
+  const { data: clinicalProfile } = usePatientClinicalProfile();
   const ambulanceLocation = useAmbulanceTrack(emergency?.assigned_ambulance_id ?? undefined);
   const agencyResponse = useMyEmergencyAgencyResponse(emergency?.id);
-  const [scenario, setScenario] = useState<(typeof SCENARIOS)[number]['value']>('medical');
+
+  const [scenario, setScenario] = useState<ScenarioType>('medical');
+  const [silentMode, setSilentMode] = useState(false);
+  const [silentNotes, setSilentNotes] = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [firstAidOpen, setFirstAidOpen] = useState(false);
+  const [cprActive, setCprActive] = useState(false);
+  const [cprBeat, setCprBeat] = useState(false);
+  const [cprCount, setCprCount] = useState(0);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [offlineSnapshot, setOfflineSnapshot] = useState<OfflineMedicalIdSnapshot | null>(() => loadOfflineMedicalId());
   const [now, setNow] = useState(() => Date.now());
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   // Guardian AI: Journey Dead-Man's Switch & Impact / Crash Detection
   const [guardianActive, setGuardianActive] = useState(false);
@@ -46,7 +138,71 @@ export default function EmergencySOS() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const triggerWithScenario = (overrideScenario?: (typeof SCENARIOS)[number]['value']) => {
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Sync non-secret Medical ID snapshot when signed in & online; clear on sign-out.
+  useEffect(() => {
+    if (authStatus === 'signedOut') {
+      clearOfflineMedicalId();
+      setOfflineSnapshot(null);
+      return;
+    }
+    if (!profile || !isOnline) return;
+    const saved = saveOfflineMedicalId({
+      digital_health_id: profile.digital_health_id,
+      full_name: profile.full_name,
+      blood_group: profile.blood_group,
+      allergies: clinicalProfile?.allergies ?? [],
+      chronic_conditions: clinicalProfile?.chronic_conditions ?? [],
+      emergency_contacts: profile.emergency_contacts ?? [],
+    });
+    if (saved) setOfflineSnapshot(saved);
+  }, [authStatus, profile, clinicalProfile, isOnline]);
+
+  // 110 BPM CPR Metronome Loop
+  useEffect(() => {
+    if (!cprActive) {
+      setCprBeat(false);
+      return;
+    }
+    const playTick = () => {
+      setCprBeat((prev) => !prev);
+      setCprCount((c) => c + 1);
+      if (silentMode) return;
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+        const ctx = audioCtxRef.current;
+        if (ctx.state === 'suspended') void ctx.resume();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.07);
+      } catch {
+        // Ignore audio restrictions in browsers without audio gestures.
+      }
+    };
+    const id = window.setInterval(playTick, CPR_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [cprActive, silentMode]);
+
+  const triggerWithScenario = useCallback((overrideScenario?: ScenarioType) => {
     const activeScenario = overrideScenario ?? scenario;
     if (emergency) return toast('info', 'You already have an active emergency');
     if (!('geolocation' in navigator)) return toast('error', 'Geolocation unavailable on this device');
@@ -58,18 +214,22 @@ export default function EmergencySOS() {
           lng: pos.coords.longitude,
           type: activeScenario,
           city: profile?.city ?? undefined,
+          silentMode,
+          notes: silentNotes.trim() || undefined,
         },
         {
           onSuccess: () => toast(
             'success',
-            activeScenario.charAt(0).toUpperCase() + activeScenario.slice(1) + ' SOS sent — emergency response has been alerted',
+            silentMode
+              ? 'Silent SOS sent discreetly — responders notified without device audio.'
+              : `${activeScenario.charAt(0).toUpperCase() + activeScenario.slice(1)} SOS sent — emergency response has been alerted`,
           ),
         },
       ),
       () => toast('error', 'Location permission is required for SOS'),
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 2_000 },
     );
-  };
+  }, [emergency, profile?.city, scenario, silentMode, silentNotes, sos, toast]);
 
   // DeviceMotion high-G impact telemetry listener when Guardian AI is armed
   useEffect(() => {
@@ -103,7 +263,7 @@ export default function EmergencySOS() {
     }
     const id = window.setTimeout(() => setJourneySecondsLeft((s) => (s != null ? s - 1 : null)), 1000);
     return () => window.clearTimeout(id);
-  }, [guardianActive, journeySecondsLeft, emergency]);
+  }, [guardianActive, journeySecondsLeft, emergency, scenario, triggerWithScenario]);
 
   // Crash Detection 10-second cancellation window
   useEffect(() => {
@@ -116,22 +276,97 @@ export default function EmergencySOS() {
     }
     const id = window.setTimeout(() => setCrashCountdown((c) => (c != null ? c - 1 : null)), 1000);
     return () => window.clearTimeout(id);
-  }, [crashCountdown, emergency]);
+  }, [crashCountdown, emergency, triggerWithScenario]);
 
   const currentStep = emergency ? STEPS.indexOf(emergency.status as (typeof STEPS)[number]) : -1;
   const locationAge = ambulanceLocation
     ? Math.max(0, Math.floor((now - Date.parse(ambulanceLocation.at)) / 1000))
     : null;
+  const activeScenarioType: ScenarioType = (emergency?.type as ScenarioType) || scenario;
   const selectedScenario = SCENARIOS.find((item) => item.value === scenario)!;
   const SelectedIcon = selectedScenario.icon;
+  const firstAid = FIRST_AID_GUIDES[activeScenarioType] ?? FIRST_AID_GUIDES.medical;
+
+  const smsFallbackBody = useMemo(() => {
+    const blood = offlineSnapshot?.blood_group ?? profile?.blood_group ?? 'Unknown';
+    const dhi = offlineSnapshot?.digital_health_id ?? profile?.digital_health_id ?? 'N/A';
+    const allergies = (offlineSnapshot?.allergies ?? []).join(', ') || 'None';
+    return `EMERGENCY SOS (${scenario.toUpperCase()}): Need urgent help. Name: ${offlineSnapshot?.full_name ?? profile?.full_name ?? 'Citizen'} | DHI: ${dhi} | Blood: ${blood} | Allergies: ${allergies}`;
+  }, [offlineSnapshot, profile, scenario]);
 
   return (
     <PageTransition>
-      <PageHeader title="Emergency SOS & Guardian AI" subtitle="One-action emergency reporting, autonomous journey safety timer, and impact telemetry." />
+      <PageHeader
+        title="Emergency SOS & Guardian AI"
+        subtitle="One-action emergency reporting, Silent SOS, bystander CPR/first-aid guide, and offline Medical ID fallback."
+      />
+
+      {!isOnline && (
+        <Card className="mb-6 border-danger-300 bg-danger-50/70 dark:border-danger-800 dark:bg-danger-950/30">
+          <div className="p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-danger-800 dark:text-danger-200 font-bold">
+                <IoCloudOfflineOutline className="h-5 w-5" />
+                Offline Emergency Fallback Active
+              </div>
+              <Badge tone="danger">NO INTERNET</Badge>
+            </div>
+            <p className="text-xs text-danger-700 dark:text-danger-300">
+              Live data SOS requires connectivity. Use cellular voice or SMS immediately and show your cached Medical ID below to bystanders or paramedics.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="tel:999"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                <IoCallOutline /> Call 999 Emergency
+              </a>
+              <a
+                href={`sms:999?body=${encodeURIComponent(smsFallbackBody)}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3.5 py-2 text-sm font-semibold text-red-700 dark:bg-slate-900 dark:text-red-200"
+              >
+                SMS 999 with Medical ID
+              </a>
+              <a
+                href="/offline.html"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                Open Offline Card
+              </a>
+            </div>
+            {offlineSnapshot && (
+              <div className="rounded-xl bg-white/80 p-3 text-xs dark:bg-slate-900/70">
+                <p className="font-semibold">
+                  Cached Medical ID: {offlineSnapshot.full_name} · DHI {offlineSnapshot.digital_health_id} · Blood{' '}
+                  <span className="font-bold text-red-600">{offlineSnapshot.blood_group ?? 'Unknown'}</span>
+                </p>
+                {offlineSnapshot.allergies.length > 0 && (
+                  <p className="mt-1 text-red-700 dark:text-red-300">
+                    Allergies: {offlineSnapshot.allergies.join(', ')}
+                  </p>
+                )}
+                {offlineSnapshot.emergency_contacts.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {offlineSnapshot.emergency_contacts.map((c, idx) => (
+                      <a
+                        key={idx}
+                        href={`sms:${c.phone.replace(/[^0-9+*#]/g, '')}?body=${encodeURIComponent(smsFallbackBody)}`}
+                        className="rounded-lg border border-brand-300 px-2.5 py-1 font-medium text-brand-700 dark:text-brand-300"
+                      >
+                        SMS {c.name} ({c.phone})
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
 
       {!emergency && (
         <Card className="mb-6">
-          <CardHeader title="What happened?" subtitle="Choose the emergency type before sending SOS." />
+          <CardHeader title="What happened?" subtitle="Choose the emergency type and optional discreet Silent SOS mode." />
           <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-4">
             {SCENARIOS.map((item) => {
               const Icon = item.icon;
@@ -144,14 +379,14 @@ export default function EmergencySOS() {
                   className={cn(
                     'rounded-2xl border p-4 text-left transition',
                     active
-                      ? 'border-danger-400 bg-danger-50/70 shadow-sm dark:border-danger-800 dark:bg-danger-950/30'
+                      ? 'border-red-500 bg-red-50/80 ring-2 ring-red-500/20 shadow-sm dark:border-red-500 dark:bg-red-950/40'
                       : 'border-slate-200 hover:border-slate-300 dark:border-white/10 dark:hover:border-white/20',
                   )}
                 >
                   <div className="flex items-center gap-3">
                     <div className={cn(
                       'flex h-10 w-10 items-center justify-center rounded-xl',
-                      active ? 'bg-danger-100 text-danger-700 dark:bg-danger-900/60 dark:text-danger-300' : 'bg-slate-100 text-slate-500 dark:bg-surface-dark-muted',
+                      active ? 'bg-red-100 text-red-700 dark:bg-red-900/60 dark:text-red-300' : 'bg-slate-100 text-slate-500 dark:bg-surface-dark-muted',
                     )}>
                       <Icon className="h-5 w-5" />
                     </div>
@@ -163,6 +398,29 @@ export default function EmergencySOS() {
                 </button>
               );
             })}
+          </div>
+          <div className="border-t border-slate-100 px-5 py-4 dark:border-white/5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={silentMode}
+                  onChange={(e) => setSilentMode(e.target.checked)}
+                />
+                <IoVolumeMuteOutline className="h-4 w-4 text-amber-600" />
+                <span>Silent SOS (Discreet Mode)</span>
+                <Badge tone={silentMode ? 'warning' : 'neutral'}>{silentMode ? 'SILENT' : 'AUDIBLE'}</Badge>
+              </label>
+              <input
+                type="text"
+                aria-label="Brief emergency note for dispatchers"
+                value={silentNotes}
+                onChange={(e) => setSilentNotes(e.target.value)}
+                maxLength={500}
+                placeholder="Optional note (e.g., Floor 3 Apt 3B, cannot speak aloud, chest tightness)"
+                className="flex-1 rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm dark:border-white/15 dark:bg-surface-dark-muted"
+              />
+            </div>
           </div>
         </Card>
       )}
@@ -195,7 +453,24 @@ export default function EmergencySOS() {
                   <Button
                     size="sm"
                     variant="primary"
-                    onClick={() => {
+                    onClick={async () => {
+                      const MotionCtor = typeof window !== 'undefined'
+                        ? (window.DeviceMotionEvent as unknown as {
+                            requestPermission?: () => Promise<'granted' | 'denied'>;
+                          } | undefined)
+                        : undefined;
+                      if (MotionCtor && typeof MotionCtor.requestPermission === 'function') {
+                        try {
+                          const perm = await MotionCtor.requestPermission();
+                          if (perm !== 'granted') {
+                            toast('error', 'Motion sensor permission denied — crash detection unavailable');
+                            return;
+                          }
+                        } catch {
+                          toast('error', 'Unable to request motion sensor permission');
+                          return;
+                        }
+                      }
                       triggeredRef.current = false;
                       setGuardianActive(true);
                       setJourneySecondsLeft(journeyMinutes * 60);
@@ -275,7 +550,7 @@ export default function EmergencySOS() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="flex flex-col items-center justify-center gap-6 p-10 text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-danger-600 dark:text-danger-400">
-            {emergency ? 'Emergency active' : selectedScenario.label + ' SOS'}
+            {emergency ? 'Emergency active' : `${selectedScenario.label} ${silentMode ? 'Silent ' : ''}SOS`}
           </p>
           <button
             onClick={() => triggerWithScenario()}
@@ -289,7 +564,7 @@ export default function EmergencySOS() {
             </span>
           </button>
           <p className="max-w-xs text-sm text-slate-500 dark:text-slate-400">
-            Your current GPS position is sent to the authorized emergency dispatch network. For immediate danger, also use the appropriate local emergency telephone service.
+            Your current GPS position and emergency Medical ID are shared only with authorized dispatchers &amp; assigned responders.
           </p>
           {(profile?.emergency_contacts ?? []).length > 0 && (
             <div className="w-full rounded-xl bg-surface-muted p-4 text-left dark:bg-surface-dark-muted">
@@ -301,18 +576,124 @@ export default function EmergencySOS() {
               ))}
             </div>
           )}
+          <div className="w-full rounded-xl border border-slate-200 p-3 text-left text-xs dark:border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                Offline Medical ID Cache: {offlineSnapshot ? `Synced (${offlineSnapshot.blood_group ?? 'No blood group'})` : 'Not cached'}
+              </span>
+              <div className="flex gap-2">
+                {offlineSnapshot && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      clearOfflineMedicalId();
+                      setOfflineSnapshot(null);
+                      toast('info', 'Offline Medical ID cleared from device');
+                    }}
+                  >
+                    Clear Offline ID
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
         </Card>
 
         <Card>
-          <CardHeader title="Response status" subtitle={emergency ? 'Event ' + emergency.id.slice(0, 8) + '…' : 'No active event'} />
+          <CardHeader
+            title="Response status"
+            subtitle={emergency ? 'Event ' + emergency.id.slice(0, 8) + '…' : 'No active event'}
+            action={
+              emergency?.silent_mode && <Badge tone="warning">SILENT SOS</Badge>
+            }
+          />
           <div className="p-5">
             {!emergency && <EmptyState title="No active emergency" hint="Your SOS status and responder assignment will appear here when a request is active." />}
             {emergency && (
               <>
                 <div className="mb-5 rounded-2xl bg-surface-muted p-4 dark:bg-surface-dark-muted">
-                  <p className="text-sm font-semibold capitalize">{emergency.type} emergency</p>
-                  <p className="mt-1 text-xs text-muted-foreground">The response network may involve multiple agencies depending on the incident type.</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold capitalize">{emergency.type} emergency</p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={updateSilentMode.isPending}
+                        onClick={() =>
+                          updateSilentMode.mutate({
+                            emergencyId: emergency.id,
+                            silent: !emergency.silent_mode,
+                            notes: emergency.emergency_notes ?? (silentNotes.trim() || undefined),
+                          })
+                        }
+                      >
+                        <IoVolumeMuteOutline />
+                        {emergency.silent_mode ? 'Disable Silent' : 'Switch to Silent'}
+                      </Button>
+                    </div>
+                  </div>
+                  {emergency.emergency_notes && (
+                    <p className="mt-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                      Note to dispatchers: {emergency.emergency_notes}
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Your emergency Medical ID (blood group, allergies, chronic conditions, ICE contacts) is shared securely with assigned responders.
+                  </p>
                 </div>
+
+                {emergency.status === 'active' && (
+                  <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
+                    {!confirmCancel ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-amber-900 dark:text-amber-200">
+                          Triggered by mistake? Cancel before a unit is dispatched.
+                        </span>
+                        <Button size="sm" variant="danger" onClick={() => setConfirmCancel(true)}>
+                          <IoCloseCircleOutline /> Cancel Accidental SOS
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold text-amber-900 dark:text-amber-100">
+                          Confirm cancelling this active SOS alert?
+                        </p>
+                        <input
+                          type="text"
+                          value={cancelReason}
+                          onChange={(e) => setCancelReason(e.target.value)}
+                          placeholder="Reason (e.g., Accidental pocket trigger)"
+                          className="w-full rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs dark:bg-slate-900"
+                        />
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            loading={cancelEmergency.isPending}
+                            onClick={() => {
+                              cancelEmergency.mutate(
+                                { emergencyId: emergency.id, reason: cancelReason || 'Accidental SOS trigger' },
+                                {
+                                  onSuccess: () => {
+                                    setConfirmCancel(false);
+                                    setCancelReason('');
+                                  },
+                                },
+                              );
+                            }}
+                          >
+                            Confirm Cancel SOS
+                          </Button>
+                          <Button size="sm" variant="secondary" onClick={() => setConfirmCancel(false)}>
+                            Keep SOS Active
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <ol className="space-y-4">
                   {STEPS.map((step, i) => (
                     <li key={step} className="flex items-center gap-3">
@@ -390,6 +771,80 @@ export default function EmergencySOS() {
           </div>
         </Card>
       </div>
+
+      {/* Interactive Bystander First-Aid & 110 BPM CPR Guide */}
+      <Card className="mt-6">
+        <CardHeader
+          title={`Bystander First-Aid & 110 BPM CPR Guide (${activeScenarioType.toUpperCase()})`}
+          subtitle="Immediate life-saving guidance while responders are en route"
+          action={
+            <Button size="sm" variant="secondary" onClick={() => setFirstAidOpen((o) => !o)}>
+              {firstAidOpen ? 'Collapse Guide' : 'Open First-Aid Guide'}
+            </Button>
+          }
+        />
+        {(firstAidOpen || !!emergency) && (
+          <div className="grid gap-5 p-5 lg:grid-cols-[1.2fr_0.8fr]">
+            <div>
+              <h4 className="text-sm font-semibold mb-2">{firstAid.title}</h4>
+              <ol className="list-decimal pl-5 space-y-2 text-sm text-slate-700 dark:text-slate-200">
+                {firstAid.steps.map((step, idx) => (
+                  <li key={idx}>{step}</li>
+                ))}
+              </ol>
+              <div className="mt-3 rounded-xl border border-danger-200 bg-danger-50/70 p-3 text-xs font-medium text-danger-800 dark:border-danger-900 dark:bg-danger-950/30 dark:text-danger-200">
+                {firstAid.avoid}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-brand-200 bg-brand-50/40 p-4 dark:border-brand-900/50 dark:bg-brand-950/20 flex flex-col justify-between gap-3">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold flex items-center gap-1.5">
+                    <IoHeartOutline className="text-red-600" /> 110 BPM CPR Metronome
+                  </span>
+                  <Badge tone={cprActive ? 'danger' : 'neutral'}>{cprActive ? 'ACTIVE · 110 BPM' : 'READY'}</Badge>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Push hard &amp; fast in the center of the chest (5–6 cm deep). Follow 30 compressions : 2 breaths (or continuous compressions if untrained).
+                </p>
+              </div>
+              <div className="flex items-center justify-center py-2">
+                <div
+                  className={cn(
+                    'flex h-24 w-24 flex-col items-center justify-center rounded-full border-4 transition-transform duration-100',
+                    cprActive
+                      ? cprBeat
+                        ? 'scale-110 border-red-600 bg-red-600 text-white'
+                        : 'scale-95 border-red-400 bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200'
+                      : 'border-slate-300 bg-white text-slate-600 dark:border-white/20 dark:bg-slate-900 dark:text-slate-300',
+                  )}
+                >
+                  <span className="text-lg font-extrabold">{cprCount}</span>
+                  <span className="text-[10px] uppercase tracking-wider">Beats</span>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  className="flex-1"
+                  variant={cprActive ? 'danger' : 'primary'}
+                  onClick={() => {
+                    if (!cprActive) setCprCount(0);
+                    setCprActive((v) => !v);
+                  }}
+                >
+                  {cprActive ? 'Stop CPR Metronome' : 'Start 110 BPM CPR Guide'}
+                </Button>
+                {cprCount > 0 && (
+                  <Button size="sm" variant="secondary" onClick={() => setCprCount(0)}>
+                    Reset
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </Card>
     </PageTransition>
   );
 }

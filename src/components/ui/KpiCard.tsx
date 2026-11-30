@@ -1,9 +1,9 @@
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
-export function KpiCard({ label, value, delta, icon }: { label: string; value: string | number; delta?: string; icon?: ReactNode }) {
+export function KpiCard({ label, value, delta, icon, className }: { label: string; value: string | number; delta?: string; icon?: ReactNode; className?: string }) {
   return (
-    <Card className="flex items-center gap-4 p-5" data-reveal>
+    <Card className={cn('flex items-center gap-4 p-5', className)} data-reveal>
       {icon && (
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-400">
           {icon}

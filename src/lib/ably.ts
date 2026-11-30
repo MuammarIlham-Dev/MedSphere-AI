@@ -30,7 +30,7 @@ export function getAbly(): Ably.Realtime {
         }
         const tokenRequest = await res.json();
         cb(null, tokenRequest);
-      } catch (err: any) {
+      } catch (err: unknown) {
         cb(err instanceof Error ? err.message : String(err), null);
       }
     },
@@ -42,7 +42,7 @@ export function getAbly(): Ably.Realtime {
   return realtime;
 }
 
-export function ablyChannel<K extends keyof AblyEventMap>(name: string) {
+export function ablyChannel(name: string) {
   return getAbly().channels.get(name);
 }
 

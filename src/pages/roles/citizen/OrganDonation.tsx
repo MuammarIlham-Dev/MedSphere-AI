@@ -4,11 +4,13 @@ import { organService } from '@/services/organ.service';
 import { useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Input';
 import { BloodGroup, OrganType } from '@/types';
 import { Heart, FileText, ShieldAlert, Upload } from 'lucide-react';
 import { PageHeader } from '@/components/ui/KpiCard';
 import { PageTransition } from '@/components/transitions/PageTransition';
 import { Badge } from '@/components/ui/Badge';
+import { HlaAlleleInput } from '@/components/organ/OrganVisuals';
 
 const AVAILABLE_ORGANS: { id: OrganType; label: string }[] = [
   { id: 'heart', label: 'Heart' },
@@ -29,6 +31,7 @@ export default function OrganDonation() {
 
   const [bloodGroup, setBloodGroup] = useState<BloodGroup | ''>('');
   const [selectedOrgans, setSelectedOrgans] = useState<OrganType[]>([]);
+  const [hlaAlleles, setHlaAlleles] = useState<string[]>([]);
   const [medicalEligibility, setMedicalEligibility] = useState('No known contraindications; cleared for registry evaluation');
   const [consentFile, setConsentFile] = useState<File | null>(null);
   const [uploadingConsent, setUploadingConsent] = useState(false);
@@ -38,6 +41,7 @@ export default function OrganDonation() {
     if (donorProfile) {
       setBloodGroup(donorProfile.blood_group);
       setSelectedOrgans(donorProfile.organs || []);
+      setHlaAlleles(Array.isArray(donorProfile.hla) ? donorProfile.hla : []);
       if (donorProfile.medical_eligibility) setMedicalEligibility(donorProfile.medical_eligibility);
       setHasConsent(donorProfile.consent === 'granted' || donorProfile.consent === 'pending');
     } else if (profile?.blood_group) {
@@ -55,11 +59,22 @@ export default function OrganDonation() {
     setSelectedOrgans(AVAILABLE_ORGANS.map((o) => o.id));
   };
 
+  const hasConsentDocument = Boolean(consentFile || donorProfile?.consent_file_id);
+  const hasMedicalEligibility = medicalEligibility.trim().length > 0;
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bloodGroup || selectedOrgans.length === 0 || !hasConsent) return;
+    if (!hasMedicalEligibility) {
+      toast('error', 'Medical eligibility declaration is required for organ matching');
+      return;
+    }
+    if (!hasConsentDocument) {
+      toast('error', 'Upload a signed consent document (PDF, JPG, or PNG) so the registry can verify your pledge for matching');
+      return;
+    }
 
-    let consentFileId: string | undefined;
+    let consentFileId: string | undefined = donorProfile?.consent_file_id ?? undefined;
     if (consentFile) {
       try {
         setUploadingConsent(true);
@@ -75,9 +90,9 @@ export default function OrganDonation() {
     register({
       blood_group: bloodGroup as BloodGroup,
       organs: selectedOrgans,
-      hla: [],
+      hla: hlaAlleles,
       city: profile?.city ?? undefined,
-      medical_eligibility: medicalEligibility,
+      medical_eligibility: medicalEligibility.trim(),
       consent_file_id: consentFileId,
     });
   };
@@ -122,6 +137,10 @@ export default function OrganDonation() {
                       </span>
                     ))}
                   </div>
+                  <p className="pt-2 text-xs text-slate-400">
+                    HLA typing: {donorProfile?.hla?.length ? donorProfile.hla.join(', ') : 'Not typed'} ·{' '}
+                    {donorProfile?.consent_file_id ? 'Signed consent document on file' : 'Signed consent document missing (required before matching)'}
+                  </p>
                 </div>
               </div>
 
@@ -146,24 +165,23 @@ export default function OrganDonation() {
             </div>
           </div>
         ) : (
-          <div className="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden">
-            <div className="p-6 bg-slate-900/50 border-b border-slate-700 flex items-center gap-4">
+          <div className="bg-surface border border-slate-200 dark:bg-surface-dark-soft dark:border-white/10 rounded-xl overflow-hidden shadow-card">
+            <div className="p-6 bg-slate-50 border-b border-slate-200 dark:bg-surface-dark-muted/60 dark:border-white/10 flex items-center gap-4">
               <div className="p-3 bg-rose-500/10 rounded-full">
                 <Heart className="w-8 h-8 text-rose-500" />
               </div>
               <div>
-                <h2 className="text-xl font-semibold text-slate-100">Register as an Organ Donor</h2>
-                <p className="text-sm text-slate-400">One donor can save up to 8 lives.</p>
+                <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Register as an Organ Donor</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">One donor can save up to 8 lives.</p>
               </div>
             </div>
 
             <form onSubmit={(e) => void handleRegister(e)} className="p-6 space-y-8">
               <div className="grid md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">Blood Group</label>
-                  <select
+                  <Select
+                    label="Blood Group"
                     required
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-slate-200 focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
                     value={bloodGroup}
                     onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
                   >
@@ -171,18 +189,18 @@ export default function OrganDonation() {
                     {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
                       <option key={bg} value={bg}>{bg}</option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
-                <div className="rounded-lg bg-slate-900/60 border border-slate-700 p-4">
-                  <p className="text-sm font-medium text-slate-200">Verification status</p>
-                  <p className="text-xs text-slate-500 mt-1">Your pledge remains pending until the authorized registry process reviews it.</p>
+                <div className="rounded-lg bg-slate-50 border border-slate-200 dark:bg-surface-dark-muted dark:border-white/10 p-4">
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Verification status</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Your pledge remains pending until the authorized registry process reviews it.</p>
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-4">
-                  <label className="block text-sm font-medium text-slate-300">Select Organs to Donate</label>
-                  <button type="button" onClick={selectAllOrgans} className="text-sm text-brand-400 hover:text-brand-300">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Select Organs to Donate</label>
+                  <button type="button" onClick={selectAllOrgans} className="text-sm text-brand-600 dark:text-brand-400 hover:underline">
                     Select All
                   </button>
                 </div>
@@ -194,8 +212,8 @@ export default function OrganDonation() {
                       onClick={() => toggleOrgan(organ.id)}
                       className={`p-3 rounded-lg border text-sm font-medium transition-all ${
                         selectedOrgans.includes(organ.id)
-                          ? 'bg-brand-500/20 border-brand-500 text-brand-400'
-                          : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500'
+                          ? 'bg-brand-500/15 border-brand-500 text-brand-700 dark:text-brand-300'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-400 dark:bg-surface-dark-muted dark:border-white/10 dark:text-slate-300 dark:hover:border-white/25'
                       }`}
                     >
                       {organ.label}
@@ -206,30 +224,48 @@ export default function OrganDonation() {
 
               <div className="grid md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">Medical Eligibility Declaration</label>
+                  <label htmlFor="citizen-med-eligibility" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                    Medical Eligibility Declaration <span className="text-rose-500" aria-hidden="true">*</span>
+                  </label>
                   <input
+                    id="citizen-med-eligibility"
                     type="text"
+                    required
                     value={medicalEligibility}
                     onChange={(e) => setMedicalEligibility(e.target.value)}
                     placeholder="Medical history / eligibility summary"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm text-slate-200"
+                    className="w-full rounded-lg border border-slate-300 bg-surface p-3 text-sm text-slate-900 dark:border-white/15 dark:bg-surface-dark-muted dark:text-slate-200"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2 flex items-center gap-1.5">
-                    <Upload className="w-4 h-4 text-slate-400" /> Signed Consent Document (PDF/JPG/PNG, optional)
+                  <label htmlFor="citizen-consent-file" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-1.5">
+                    <Upload className="w-4 h-4 text-slate-400" /> Signed Consent Document (PDF/JPG/PNG, required for matching)
                   </label>
                   <input
+                    id="citizen-consent-file"
                     type="file"
+                    required={!donorProfile?.consent_file_id}
                     accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                     onChange={(e) => setConsentFile(e.target.files?.[0] ?? null)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm text-slate-300"
+                    className="w-full rounded-lg border border-slate-300 bg-surface p-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-700 dark:border-white/15 dark:bg-surface-dark-muted dark:text-slate-300 dark:file:bg-brand-950 dark:file:text-brand-300"
                   />
+                  {!hasConsentDocument && (
+                    <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                      A signed consent file and medical eligibility declaration are required before the organ registry can activate your pledge for compatibility matching.
+                    </p>
+                  )}
                 </div>
               </div>
 
-              <div className="bg-slate-900/50 p-5 rounded-lg border border-slate-700">
-                <h3 className="font-medium text-slate-200 flex items-center gap-2 mb-3">
+              <HlaAlleleInput
+                id="citizen-hla-alleles"
+                value={hlaAlleles}
+                onChange={setHlaAlleles}
+                label="HLA Tissue Typing Alleles (optional)"
+              />
+
+              <div className="bg-slate-50 dark:bg-surface-dark-muted/60 p-5 rounded-lg border border-slate-200 dark:border-white/10">
+                <h3 className="font-medium text-slate-900 dark:text-slate-200 flex items-center gap-2 mb-3">
                   <FileText className="w-4 h-4 text-slate-400" />
                   Legal Consent
                 </h3>
@@ -240,14 +276,11 @@ export default function OrganDonation() {
                       required
                       checked={hasConsent}
                       onChange={(e) => setHasConsent(e.target.checked)}
-                      className="w-5 h-5 rounded border-slate-600 bg-slate-800 text-brand-500 focus:ring-brand-500"
+                      className="w-5 h-5 rounded border-slate-300 dark:border-slate-600 text-brand-600 focus:ring-brand-500"
                     />
                   </div>
-                  <span className="text-sm text-slate-300 group-hover:text-slate-200 transition-colors">
-                    I voluntarily submit this organ-donation pledge for registry verification. I understand that
-                    submitting this form does not by itself grant registry consent; an authorized organ-registry
-                    reviewer may need to verify my identity, documentation, and eligibility before my pledge can
-                    enter the active matching pool.
+                  <span className="text-sm text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-slate-200 transition-colors">
+                    I voluntarily submit this organ-donation pledge with my signed consent document and medical eligibility declaration for registry verification. I understand that submitting this form keeps my pledge pending until an authorized organ-registry coordinator verifies my documentation and grants consent to enter the matching pool.
                   </span>
                 </label>
               </div>
@@ -257,7 +290,7 @@ export default function OrganDonation() {
                   type="submit"
                   size="lg"
                   loading={isRegistering || uploadingConsent}
-                  disabled={!bloodGroup || selectedOrgans.length === 0 || !hasConsent}
+                  disabled={!bloodGroup || selectedOrgans.length === 0 || !hasConsent || !hasConsentDocument || !hasMedicalEligibility}
                 >
                   Confirm Organ Donation Pledge
                 </Button>

@@ -1,25 +1,31 @@
-// @ts-nocheck
 // Deploy: supabase functions deploy ably-token
 // Secret: supabase secrets set ABLY_API_KEY=keyId:keySecret
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import Ably from 'npm:ably';
+import { handleOptions, jsonResponse, textResponse } from '../_shared/cors.ts';
+import { sosOperatorChannel } from '../_shared/channels.ts';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+Deno.serve(async (req: Request) => {
+  const preflight = handleOptions(req);
+  if (preflight) return preflight;
+  if (req.method !== 'POST') return textResponse(req, 'method not allowed', 405);
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const jwt = req.headers.get('Authorization')?.replace('Bearer ', '');
-  if (!jwt) return new Response('unauthorized', { status: 401, headers: CORS });
+  if (!jwt) return textResponse(req, 'unauthorized', 401);
 
-  const supa = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const ablyKey = Deno.env.get('ABLY_API_KEY');
+  if (!supabaseUrl || !anonKey || !ablyKey) {
+    return textResponse(req, 'realtime service is not configured', 503);
+  }
+
+  const supa = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: `Bearer ${jwt}` } },
   });
   const { data: { user }, error } = await supa.auth.getUser();
-  if (error || !user) return new Response('unauthorized', { status: 401, headers: CORS });
+  if (error || !user) return textResponse(req, 'unauthorized', 401);
 
   const { data: profile } = await supa
     .from('profiles')
@@ -72,7 +78,7 @@ Deno.serve(async (req) => {
     if (amb?.id) {
       capability[`track:ambulance:${amb.id}`] = ['publish', 'subscribe'];
     }
-  } else if (role === 'citizen') {
+  } else if (role === 'citizen' || role === 'doctor') {
     const { data: activeEmergency } = await supa
       .from('emergencies')
       .select('id, assigned_ambulance_id')
@@ -87,23 +93,30 @@ Deno.serve(async (req) => {
     if (activeEmergency?.assigned_ambulance_id) {
       capability[`track:ambulance:${activeEmergency.assigned_ambulance_id}`] = ['subscribe'];
     }
-  } else if (['emergency_operator', 'government', 'hospital', 'admin', 'super_admin'].includes(role)) {
+  } else if (role === 'hospital') {
+    capability['sos:operator:*'] = ['subscribe'];
     capability['track:ambulance:*'] = ['subscribe'];
-    const city = profile?.city?.trim().toLowerCase();
-    if (city && role === 'emergency_operator') {
-      capability[`sos:operator:${city}`] = ['subscribe'];
+    const { data: ownedHospitals } = await supa
+      .from('hospitals')
+      .select('id')
+      .eq('owner_id', user.id);
+    for (const hosp of ownedHospitals ?? []) {
+      capability[`sos:hospital:${hosp.id}`] = ['subscribe'];
+    }
+  } else if (['emergency_operator', 'government', 'admin', 'super_admin'].includes(role)) {
+    capability['track:ambulance:*'] = ['subscribe'];
+    if (role === 'emergency_operator') {
+      capability[sosOperatorChannel(profile?.city)] = ['subscribe'];
     } else {
       capability['sos:operator:*'] = ['subscribe'];
     }
   }
 
-  const rest = new Ably.Rest(Deno.env.get('ABLY_API_KEY')!);
+  const rest = new Ably.Rest(ablyKey);
   const tokenRequest = await rest.auth.createTokenRequest({
     clientId: user.id,
     capability: JSON.stringify(capability),
     ttl: 60 * 60 * 1000, // 1h
   });
-  return new Response(JSON.stringify(tokenRequest), {
-    headers: { ...CORS, 'Content-Type': 'application/json' },
-  });
+  return jsonResponse(req, tokenRequest);
 });

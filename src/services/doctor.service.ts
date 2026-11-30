@@ -4,7 +4,55 @@ export interface TimeSlot { start: string; end: string; type: 'video' | 'clinic'
 
 import { generateSlots } from '@/lib/utils';
 
-import type { Doctor, DoctorCard, DoctorCredential, DoctorSearchFilters, DoctorSchedule } from '@/types';
+import type {
+  Doctor,
+  DoctorCard,
+  DoctorCredential,
+  DoctorSearchFilters,
+  DoctorSchedule,
+  HospitalDoctorRequest,
+  InpatientCareEntry,
+  Urgency,
+} from '@/types';
+
+export interface DoctorAffiliationRequestRow extends HospitalDoctorRequest {
+  hospital?: { name: string; city: string | null } | null;
+}
+
+export interface DoctorInpatientAdmissionRow {
+  admission_id: string;
+  hospital_id: string;
+  hospital_name: string;
+  patient_id: string;
+  patient_name: string;
+  bed_number: string | null;
+  ward_name: string | null;
+  bed_category: string | null;
+  admission_reason: string;
+  status: string;
+  admitted_at: string;
+}
+
+export interface AddInpatientCareEntryInput {
+  admissionId: string;
+  entryType: InpatientCareEntry['entry_type'];
+  vitals?: Record<string, string | number>;
+  medicationName?: string;
+  dose?: string;
+  marStatus?: InpatientCareEntry['mar_status'];
+  notes?: string;
+}
+
+export interface DoctorDischargeInput {
+  admissionId: string;
+  notes?: string;
+  summary?: {
+    primary_diagnosis?: string;
+    hospital_course?: string;
+    follow_up_instructions?: string;
+  };
+  stayFeeBdt?: number;
+}
 
 export const doctorService = {
   async getMyDoctor(profileId: string): Promise<Doctor | null> {
@@ -136,5 +184,81 @@ export const doctorService = {
         .not('status', 'in', '("cancelled","no_show")'),
     );
     return generateSlots(schedules, booked.map((b) => b.scheduled_at), dateISO, timezoneOffset);
+  },
+
+  myAffiliationRequests: (doctorId: string): Promise<DoctorAffiliationRequestRow[]> =>
+    unwrap<DoctorAffiliationRequestRow[]>(
+      supabase
+        .from('hospital_doctor_requests')
+        .select('*, hospital:hospital_id(name, city)')
+        .eq('doctor_id', doctorId)
+        .order('created_at', { ascending: false }),
+    ),
+
+  requestHospitalAffiliation: (hospitalId: string, notes?: string): Promise<HospitalDoctorRequest> =>
+    unwrap<HospitalDoctorRequest>(
+      supabase.rpc('request_hospital_affiliation', {
+        p_hospital_id: hospitalId,
+        p_notes: notes?.trim() || null,
+      }),
+    ),
+
+  inpatientAdmissions: (): Promise<DoctorInpatientAdmissionRow[]> =>
+    unwrap<DoctorInpatientAdmissionRow[]>(supabase.rpc('get_doctor_inpatient_admissions')),
+
+  inpatientCareEntries: (admissionId: string): Promise<InpatientCareEntry[]> =>
+    unwrap<InpatientCareEntry[]>(
+      supabase
+        .from('inpatient_care_entries')
+        .select('*')
+        .eq('admission_id', admissionId)
+        .order('created_at', { ascending: false })
+        .limit(100),
+    ),
+
+  addInpatientCareEntry: (input: AddInpatientCareEntryInput): Promise<InpatientCareEntry> =>
+    unwrap<InpatientCareEntry>(
+      supabase.rpc('add_inpatient_care_entry', {
+        p_admission_id: input.admissionId,
+        p_entry_type: input.entryType,
+        p_vitals: input.vitals && Object.keys(input.vitals).length > 0 ? input.vitals : {},
+        p_medication_name: input.medicationName?.trim() || null,
+        p_dose: input.dose?.trim() || null,
+        p_mar_status: input.marStatus || null,
+        p_notes: input.notes?.trim() || null,
+      }),
+    ),
+
+  createInpatientLabOrder: (input: {
+    admissionId: string;
+    labId: string;
+    priority: Urgency;
+    testIds: string[];
+  }) =>
+    unwrap<Record<string, unknown>>(
+      supabase.rpc('create_lab_order_for_inpatient', {
+        p_admission_id: input.admissionId,
+        p_lab_id: input.labId,
+        p_priority: input.priority,
+        p_test_ids: input.testIds,
+      }),
+    ),
+
+  dischargeInpatient: (input: DoctorDischargeInput) => {
+    const cleanedSummary = input.summary
+      ? {
+          ...(input.summary.primary_diagnosis?.trim() ? { primary_diagnosis: input.summary.primary_diagnosis.trim() } : {}),
+          ...(input.summary.hospital_course?.trim() ? { hospital_course: input.summary.hospital_course.trim() } : {}),
+          ...(input.summary.follow_up_instructions?.trim() ? { follow_up_instructions: input.summary.follow_up_instructions.trim() } : {}),
+        }
+      : undefined;
+    return unwrap<Record<string, unknown>>(
+      supabase.rpc('discharge_admission', {
+        p_admission_id: input.admissionId,
+        p_discharge_notes: input.notes?.trim() || null,
+        ...(cleanedSummary && Object.keys(cleanedSummary).length > 0 ? { p_discharge_summary: cleanedSummary } : {}),
+        ...(typeof input.stayFeeBdt === 'number' && !Number.isNaN(input.stayFeeBdt) ? { p_stay_fee_bdt: Math.max(0, input.stayFeeBdt) } : {}),
+      }),
+    );
   },
 };

@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisRAG v0.3 — Admin, LaTeX Math &amp; Export Dashboard</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131722;
+      --surface-2: #1a2030;
+      --border: #263044;
+      --text: #e8edf5;
+      --muted: #8f9bb3;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #10b981;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --err: #ef4444;
+      --err-bg: rgba(239, 68, 68, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .pill.ok { color: var(--ok); background: var(--ok-bg); border-color: rgba(16, 185, 129, 0.35); }
+    .pill.warn { color: var(--warn); background: var(--warn-bg); border-color: rgba(245, 158, 11, 0.35); }
+    .pill.err { color: var(--err); background: var(--err-bg); border-color: rgba(239, 68, 68, 0.35); }
+
+    .conn-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .conn-bar input { width: 170px; padding: 7px 10px; font-size: 12px; }
+
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0;
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 13px;
+      font-family: var(--sans);
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 115px; font-family: var(--mono); font-size: 12px; }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      padding: 8px 13px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    button.secondary:hover { border-color: var(--accent); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .tab-btn { background: transparent; color: var(--muted); padding: 7px 8px; font-size: 12px; border-radius: 7px; }
+    .tab-btn.active { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .tab-pane { display: none; flex-direction: column; gap: 12px; }
+    .tab-pane.active { display: flex; }
+
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      cursor: pointer;
+      background: var(--bg);
+    }
+    .dropzone.dragover { border-color: var(--accent); color: var(--text); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 680px) { .grid-3 { grid-template-columns: 1fr; } }
+
+    .sliders {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    @media (max-width: 680px) { .sliders { grid-template-columns: 1fr; } }
+    .slider-val { font-family: var(--mono); color: var(--accent); float: right; }
+    input[type="range"] { padding: 0; accent-color: var(--accent); }
+
+    .status-box {
+      font-size: 12px;
+      font-family: var(--mono);
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .export-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+    }
+    .export-bar span { font-size: 12px; color: var(--muted); font-weight: 600; margin-right: 4px; }
+    .export-btn { padding: 5px 10px; font-size: 11.5px; }
+
+    .answer-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px 16px;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+    .answer-box.abstained { border-color: rgba(245, 158, 11, 0.55); }
+    .answer-box h3 { font-size: 14px; margin: 14px 0 6px; color: #93c5fd; }
+    .answer-box ul { margin: 6px 0; padding-left: 20px; }
+    .answer-box pre { margin: 8px 0; }
+    .cite-sup {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 0 5px;
+      border-radius: 5px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      margin: 0 2px;
+    }
+
+    .cite-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cite-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .cite-quote {
+      color: var(--text);
+      font-style: italic;
+      border-left: 2px solid var(--accent);
+      padding-left: 8px;
+      margin-top: 2px;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; background: var(--surface-2); }
+    .mono { font-family: var(--mono); }
+    details summary { cursor: pointer; font-size: 12px; color: var(--muted); user-select: none; }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      margin: 8px 0 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>AegisRAG v0.3 Admin</span>
+      <span id="healthPill" class="pill">Disconnected</span>
+    </div>
+    <div class="conn-bar">
+      <input id="endpoint" type="text" value="http://localhost:8080" placeholder="Endpoint URL" />
+      <input id="apiKey" type="password" placeholder="x-aegis-key (optional)" />
+      <input id="datasetId" type="text" value="prod_docs" placeholder="Dataset ID" style="width:125px" />
+      <button class="secondary" id="btnHealth" type="button">Ping Health</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT: DATASET INGESTION -->
+    <section class="card">
+      <h2 class="card-title">1. Dataset Ingestion</h2>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="text" type="button">Text / MD</button>
+        <button class="tab-btn" data-tab="pdf" type="button">PDF Upload</button>
+        <button class="tab-btn" data-tab="sqlite" type="button">SQLite DB</button>
+      </div>
+
+      <div class="tab-pane active" id="tab-text">
+        <div class="grid-2">
+          <div>
+            <label for="txtSourceId">Source ID</label>
+            <input id="txtSourceId" type="text" value="fluid_mechanics.md" />
+          </div>
+          <div>
+            <label for="txtMode">Chunk Mode</label>
+            <select id="txtMode">
+              <option value="auto">auto</option>
+              <option value="markdown">markdown</option>
+              <option value="record">record (JSONL/CSV)</option>
+              <option value="recursive">recursive</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="txtContent">Document Content</label>
+          <textarea id="txtContent" placeholder="# Bernoulli Principle&#10;For steady incompressible inviscid flow: $$P + \frac{1}{2}\rho v^2 + \rho g h = \text{constant}$$"></textarea>
+        </div>
+        <button id="btnIngestText" type="button">Chunk &amp; Index Text</button>
+      </div>
+
+      <div class="tab-pane" id="tab-pdf">
+        <div>
+          <label for="pdfSourceId">PDF Source Label</label>
+          <input id="pdfSourceId" type="text" value="document.pdf" />
+        </div>
+        <div class="dropzone" id="pdfDropzone">
+          Drop a <b>.pdf</b> file here or click to select
+          <input id="pdfFileInput" type="file" accept="application/pdf,.pdf" style="display:none" />
+        </div>
+        <div id="pdfFileInfo" class="mono" style="font-size:12px;color:var(--muted);">No PDF selected</div>
+        <button id="btnIngestPdf" type="button">Extract Pages &amp; Index PDF</button>
+      </div>
+
+      <div class="tab-pane" id="tab-sqlite">
+        <div>
+          <label for="sqlDbPath">SQLite Path (on server)</label>
+          <input id="sqlDbPath" type="text" placeholder="/data/inventory.db" />
+        </div>
+        <div class="grid-2">
+          <div>
+            <label for="sqlTables">Tables (comma-separated)</label>
+            <input id="sqlTables" type="text" placeholder="products, policies" />
+          </div>
+          <div>
+            <label for="sqlMaxRows">Max Rows / Table</label>
+            <input id="sqlMaxRows" type="number" value="10000" min="1" />
+          </div>
+        </div>
+        <button id="btnIngestSqlite" type="button">Index SQLite (Read-Only)</button>
+      </div>
+
+      <div>
+        <label>Ingestion Log</label>
+        <div class="status-box" id="ingestLog">Ready. Select a source to index into the active dataset.</div>
+      </div>
+    </section>
+
+    <!-- RIGHT: QUERY, MATH/LATEX RENDERER, EXPORT BAR & AUDIT -->
+    <section class="card">
+      <div class="card-title">
+        <span>2. Verified Query Playground, LaTeX &amp; Export</span>
+        <button class="secondary" id="btnSample" type="button" style="padding:5px 10px;font-size:12px;">Load Engineering Demo</button>
+      </div>
+
+      <div class="sliders">
+        <div>
+          <label>Min Dense (Cosine) <span class="slider-val" id="valDense">0.42</span></label>
+          <input id="minDense" type="range" min="0" max="0.95" step="0.02" value="0.42" />
+        </div>
+        <div>
+          <label>Min Sparse (BM25) <span class="slider-val" id="valSparse">0.8</span></label>
+          <input id="minSparse" type="range" min="0" max="10" step="0.2" value="0.8" />
+        </div>
+        <div>
+          <label>Top-K Chunks <span class="slider-val" id="valTopK">5</span></label>
+          <input id="topK" type="range" min="1" max="15" step="1" value="5" />
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <label for="responseFormat">Output Format</label>
+          <select id="responseFormat">
+            <option value="markdown">markdown (inline [1] + LaTeX math)</option>
+            <option value="latex">latex (full .tex document)</option>
+            <option value="bullets">bullets (structured list)</option>
+            <option value="table">table (evidence matrix)</option>
+            <option value="plain">plain (raw text)</option>
+          </select>
+        </div>
+        <div>
+          <label for="strictness">Verification Strictness</label>
+          <select id="strictness">
+            <option value="zero_tolerance">zero_tolerance</option>
+            <option value="drop_ungrounded">drop_ungrounded</option>
+          </select>
+        </div>
+        <div>
+          <label for="persona">Agent Persona (optional)</label>
+          <input id="persona" type="text" placeholder="e.g. Strict engineering tutor" />
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;">
+        <input id="queryInput" type="text" placeholder="Ask a dataset-bounded question (formulas, tables, specs)..." />
+        <button id="btnQuery" type="button" style="white-space:nowrap;">Run Verified Query</button>
+      </div>
+
+      <!-- Multi-Format Export Toolbar -->
+      <div class="export-bar">
+        <span>Export Verified Report:</span>
+        <button class="secondary export-btn" data-export="pdf" type="button">PDF</button>
+        <button class="secondary export-btn" data-export="latexpdf" type="button">LaTeX PDF</button>
+        <button class="secondary export-btn" data-export="docx" type="button">Word (.docx)</button>
+        <button class="secondary export-btn" data-export="xlsx" type="button">Excel (.xlsx)</button>
+        <button class="secondary export-btn" data-export="latex" type="button">LaTeX (.tex)</button>
+        <button class="secondary export-btn" data-export="markdown" type="button">Markdown (.md)</button>
+        <button class="secondary export-btn" data-export="csv" type="button">CSV</button>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:13px;font-weight:600;">Result Status:</span>
+          <span id="resultPill" class="pill">Idle</span>
+        </div>
+        <span id="abstentionReason" class="mono" style="font-size:11px;color:var(--warn);"></span>
+      </div>
+
+      <div id="answerBox" class="answer-box" style="color:var(--muted);">
+        Run a query (or click "Load Engineering Demo") to preview rendered LaTeX equations, inline citations, multi-format exports, and per-claim audits.
+      </div>
+
+      <div>
+        <label>Verified Source Citations (<span id="citeCount">0</span>)</label>
+        <div id="citationsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div>
+        <label>Per-Claim Audit Log (<span id="auditSummary">0/0 verified</span>)</label>
+        <div style="overflow-x:auto;border:1px solid var(--border);border-radius:10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Atomic Claim</th>
+                <th>Chunk IDs</th>
+                <th>Overlap</th>
+                <th>Failure Reason</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody">
+              <tr><td colspan="5" style="color:var(--muted);text-align:center;">No claims audited yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <details>
+        <summary>Inspect Raw JSON Response</summary>
+        <pre id="rawJson">{}</pre>
+      </details>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let selectedPdfBase64 = null;
+    let lastVerifiedAnswer = null;
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        $('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    $('minDense').addEventListener('input', (e) => ($('valDense').textContent = Number(e.target.value).toFixed(2)));
+    $('minSparse').addEventListener('input', (e) => ($('valSparse').textContent = Number(e.target.value).toFixed(1)));
+    $('topK').addEventListener('input', (e) => ($('valTopK').textContent = e.target.value));
+
+    function apiBase() { return $('endpoint').value.trim().replace(/\/+$/, ''); }
+    function apiHeaders() {
+      const h = { 'Content-Type': 'application/json' };
+      const k = $('apiKey').value.trim();
+      if (k) h['x-aegis-key'] = k;
+      return h;
+    }
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderSimpleMarkdown(md) {
+      let html = esc(md)
+        .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+        .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+        .replace(/`([^`]+)`/g, '<code class="mono" style="background:var(--surface-2);padding:1px 5px;border-radius:4px;">$1</code>')
+        .replace(/\[(\d+)\]/g, '<span class="cite-sup">[$1]</span>')
+        .replace(/^- (.+)$/gm, '<li>$1</li>');
+      if (html.includes('<li>')) {
+        html = html.replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>');
+      }
+      return html.replace(/\n\n/g, '<br/><br/>');
+    }
+
+    async function checkHealth() {
+      const pill = $('healthPill');
+      pill.className = 'pill';
+      pill.textContent = 'Checking...';
+      try {
+        const res = await fetch(`${apiBase()}/v1/health`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        pill.className = 'pill ok';
+        pill.textContent = `Online · ${data.total_indexed_chunks} chunks (${data.embedding_dim}d)`;
+      } catch (err) {
+        pill.className = 'pill err';
+        pill.textContent = `Offline (${err.message})`;
+      }
+    }
+    $('btnHealth').addEventListener('click', checkHealth);
+
+    const dropzone = $('pdfDropzone');
+    const pdfInput = $('pdfFileInput');
+    dropzone.addEventListener('click', () => pdfInput.click());
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files[0]) loadPdfFile(e.dataTransfer.files[0]);
+    });
+    pdfInput.addEventListener('change', (e) => { if (e.target.files[0]) loadPdfFile(e.target.files[0]); });
+
+    function loadPdfFile(file) {
+      $('pdfSourceId').value = file.name;
+      $('pdfFileInfo').textContent = `Loaded: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || '');
+        selectedPdfBase64 = res.includes(',') ? res.split(',')[1] : res;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    $('btnIngestText').addEventListener('click', async () => {
+      const ds = encodeURIComponent($('datasetId').value.trim() || 'default');
+      $('ingestLog').textContent = 'Chunking (C17) and indexing (C++20)...';
+      try {
+        const res = await fetch(`${apiBase()}/v1/datasets/${ds}/ingest`, {
+          method: 'POST', headers: apiHeaders(),
+          body: JSON.stringify({ source_id: $('txtSourceId').value.trim() || 'doc.txt', mode: $('txtMode').value, content: $('txtContent').value }),
+        });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        $('ingestLog').textContent = JSON.stringify(JSON.parse(text), null, 2);
+        checkHealth();
+      } catch (err) { $('ingestLog').textContent = `Error: ${err.message}`; }
+    });
+
+    $('btnIngestPdf').addEventListener('click', async () => {
+      if (!selectedPdfBase64) { $('ingestLog').textContent = 'Select a .pdf file first.'; return; }
+      const ds = encodeURIComponent($('datasetId').value.trim() || 'default');
+      $('ingestLog').textContent = 'Extracting PDF pages and indexing...';
+      try {
+        const res = await fetch(`${apiBase()}/v1/datasets/${ds}/ingest/pdf`, {
+          method: 'POST', headers: apiHeaders(),
+          body: JSON.stringify({ source_id: $('pdfSourceId').value.trim() || 'document.pdf', pdf_base64: selectedPdfBase64 }),
+        });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        $('ingestLog').textContent = JSON.stringify(JSON.parse(text), null, 2);
+        checkHealth();
+      } catch (err) { $('ingestLog').textContent = `Error: ${err.message}`; }
+    });
+
+    $('btnIngestSqlite').addEventListener('click', async () => {
+      const ds = encodeURIComponent($('datasetId').value.trim() || 'default');
+      const tablesRaw = $('sqlTables').value.trim();
+      const tables = tablesRaw ? tablesRaw.split(',').map((t) => t.trim()).filter(Boolean) : null;
+      $('ingestLog').textContent = 'Reading SQLite tables (read-only) and indexing...';
+      try {
+        const res = await fetch(`${apiBase()}/v1/datasets/${ds}/ingest/sqlite`, {
+          method: 'POST', headers: apiHeaders(),
+          body: JSON.stringify({ db_path: $('sqlDbPath').value.trim(), tables, max_rows_per_table: Number($('sqlMaxRows').value) || 10000 }),
+        });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        $('ingestLog').textContent = JSON.stringify(JSON.parse(text), null, 2);
+        checkHealth();
+      } catch (err) { $('ingestLog').textContent = `Error: ${err.message}`; }
+    });
+
+    function renderQueryResult(data) {
+      lastVerifiedAnswer = data;
+      const answered = data.status === 'ANSWERED';
+      const pill = $('resultPill');
+      pill.className = `pill ${answered ? 'ok' : 'warn'}`;
+      pill.textContent = data.status || 'UNKNOWN';
+      $('abstentionReason').textContent = data.abstention_reason || '';
+
+      const box = $('answerBox');
+      box.style.color = 'var(--text)';
+      box.className = `answer-box ${answered ? '' : 'abstained'}`;
+
+      const content = data.formatted_output || data.answer || '';
+      if (data.response_format === 'latex') {
+        box.innerHTML = `<pre>${esc(content)}</pre>`;
+      } else {
+        box.innerHTML = renderSimpleMarkdown(content);
+        if (typeof renderMathInElement === 'function') {
+          renderMathInElement(box, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '$', right: '$', display: false },
+            ],
+            throwOnError: false,
+          });
+        }
+      }
+
+      const cites = Array.isArray(data.citations) ? data.citations : [];
+      $('citeCount').textContent = cites.length;
+      const list = $('citationsList');
+      list.innerHTML = '';
+      if (cites.length === 0) {
+        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">No verified citations attached.</div>';
+      } else {
+        cites.forEach((c, idx) => {
+          const el = document.createElement('div');
+          el.className = 'cite-card';
+          el.innerHTML = `
+            <div class="cite-meta">
+              <span><b>[${idx + 1}] ${esc(c.source_id)}</b> · ${esc(c.section_path || 'root')} · bytes ${c.start_byte}–${c.end_byte}</span>
+              <span>dense=${Number(c.dense_score).toFixed(3)} · bm25=${Number(c.sparse_score).toFixed(2)}</span>
+            </div>
+            <div class="cite-quote">“${esc(c.verbatim_quote)}”</div>
+          `;
+          list.appendChild(el);
+        });
+      }
+
+      const v = data.verification || {};
+      const audits = Array.isArray(v.claim_audits) ? v.claim_audits : [];
+      $('auditSummary').textContent = `${v.verified_claims || 0}/${v.total_claims || 0} verified (${v.strictness || 'zero_tolerance'})`;
+      const tbody = $('auditTableBody');
+      tbody.innerHTML = '';
+      if (audits.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;">No claims audited.</td></tr>';
+      } else {
+        for (const a of audits) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><span class="pill ${a.passed ? 'ok' : 'err'}">${a.passed ? 'PASS' : 'FAIL'}</span></td>
+            <td>${esc(a.claim_text)}</td>
+            <td class="mono">${esc((a.cited_chunk_ids || []).join(', ') || '—')}</td>
+            <td class="mono">${(Number(a.lexical_overlap || 0) * 100).toFixed(0)}%</td>
+            <td class="mono" style="color:${a.passed ? 'var(--muted)' : 'var(--err)'};">${esc(a.failure_reason || '—')}</td>
+          `;
+          tbody.appendChild(tr);
+        }
+      }
+      $('rawJson').textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function runQuery() {
+      const q = $('queryInput').value.trim();
+      if (!q) return;
+      $('btnQuery').disabled = true;
+      $('resultPill').className = 'pill';
+      $('resultPill').textContent = 'Verifying...';
+      try {
+        const res = await fetch(`${apiBase()}/v1/agent/query`, {
+          method: 'POST', headers: apiHeaders(),
+          body: JSON.stringify({
+            dataset_id: $('datasetId').value.trim() || 'default',
+            query: q,
+            top_k: Number($('topK').value),
+            min_dense_score: Number($('minDense').value),
+            min_sparse_score: Number($('minSparse').value),
+            strictness: $('strictness').value,
+            response_format: $('responseFormat').value,
+            agent_persona: $('persona').value.trim() || null,
+          }),
+        });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        renderQueryResult(JSON.parse(text));
+      } catch (err) {
+        $('resultPill').className = 'pill err';
+        $('resultPill').textContent = 'ERROR';
+        $('answerBox').textContent = `Request failed: ${err.message}`;
+      } finally { $('btnQuery').disabled = false; }
+    }
+    $('btnQuery').addEventListener('click', runQuery);
+    $('queryInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runQuery(); });
+
+    /* Export handler (server /v1/agent/export with offline client fallback for .tex/.md/.csv) */
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    document.querySelectorAll('.export-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!lastVerifiedAnswer) {
+          $('ingestLog').textContent = 'Run a query (or click "Load Engineering Demo") before exporting.';
+          return;
+        }
+        const fmt = btn.dataset.export;
+        const title = $('queryInput').value.trim() || 'AegisRAG Verified Report';
+        try {
+          const res = await fetch(`${apiBase()}/v1/agent/export`, {
+            method: 'POST', headers: apiHeaders(),
+            body: JSON.stringify({ verified_answer: lastVerifiedAnswer, format: fmt, title }),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const blob = await res.blob();
+          const extMap = { pdf: 'pdf', latexpdf: 'pdf', docx: 'docx', xlsx: 'xlsx', latex: 'tex', markdown: 'md', csv: 'csv' };
+          downloadBlob(blob, `aegis_verified_report.${extMap[fmt] || 'bin'}`);
+        } catch (err) {
+          if (fmt === 'markdown' || fmt === 'csv' || fmt === 'latex') {
+            let content = lastVerifiedAnswer.formatted_output || lastVerifiedAnswer.answer;
+            if (fmt === 'csv') {
+              content = 'claim_index,passed,claim_text,overlap\n' +
+                (lastVerifiedAnswer.verification?.claim_audits || []).map((a, i) => `${i + 1},${a.passed},"${a.claim_text.replace(/"/g, '""')}",${a.lexical_overlap}`).join('\n');
+            } else if (fmt === 'latex') {
+              content = `\\documentclass[11pt]{article}\n\\usepackage{amsmath,amssymb}\n\\begin{document}\n\\section*{${title}}\n${lastVerifiedAnswer.answer}\n\\end{document}\n`;
+            }
+            const ext = fmt === 'markdown' ? 'md' : fmt === 'csv' ? 'csv' : 'tex';
+            downloadBlob(new Blob([content], { type: 'text/plain;charset=utf-8' }), `aegis_demo_report.${ext}`);
+          } else {
+            $('ingestLog').textContent = `Binary ${fmt.toUpperCase()} export requires the Rust AegisRAG server running at ${apiBase()}. (${err.message})`;
+          }
+        }
+      });
+    });
+
+    /* Engineering LaTeX Demo */
+    $('btnSample').addEventListener('click', () => {
+      $('queryInput').value = 'State Bernoulli equation and the Euler-Bernoulli beam bending stress formula from the textbooks.';
+      renderQueryResult({
+        status: 'ANSWERED',
+        abstention_reason: null,
+        response_format: 'markdown',
+        answer: 'For steady, incompressible, inviscid flow along a streamline, Bernoulli equation is $$P + \\frac{1}{2}\\rho v^2 + \\rho g h = \\text{constant}$$ The Euler-Bernoulli flexural bending stress at distance $y$ from the neutral axis is $$\\sigma = -\\frac{M y}{I}$$',
+        formatted_output: 'For steady, incompressible, inviscid flow along a streamline, Bernoulli equation is $$P + \\frac{1}{2}\\rho v^2 + \\rho g h = \\text{constant}$$ [1]\n\nThe Euler-Bernoulli flexural bending stress at distance $y$ from the neutral axis is $$\\sigma = -\\frac{M y}{I}$$ [2]',
+        citations: [
+          {
+            chunk_id: 774190221,
+            source_id: 'white_fluid_mechanics.pdf',
+            section_path: 'Page 142',
+            start_byte: 412,
+            end_byte: 558,
+            verbatim_quote: 'For steady, incompressible, inviscid flow along a streamline: P + (1/2)rho*v^2 + rho*g*h = constant.',
+            dense_score: 0.941,
+            sparse_score: 6.12,
+            fused_score: 0.0164,
+          },
+          {
+            chunk_id: 882310445,
+            source_id: 'hibbeler_mechanics_of_materials.pdf',
+            section_path: 'Page 289',
+            start_byte: 1020,
+            end_byte: 1174,
+            verbatim_quote: 'The flexural bending stress at distance y from the neutral axis is sigma = -My/I.',
+            dense_score: 0.928,
+            sparse_score: 5.74,
+            fused_score: 0.0161,
+          },
+        ],
+        verification: {
+          total_claims: 2,
+          verified_claims: 2,
+          rejected_claims: 0,
+          strictness: 'zero_tolerance',
+          claim_audits: [
+            {
+              claim_text: 'For steady, incompressible, inviscid flow along a streamline, Bernoulli equation is $P + \\frac{1}{2}\\rho v^2 + \\rho g h = \\text{constant}$.',
+              passed: true,
+              failure_reason: null,
+              cited_chunk_ids: [774190221],
+              lexical_overlap: 0.91,
+            },
+            {
+              claim_text: 'The Euler-Bernoulli flexural bending stress at distance $y$ from the neutral axis is $\\sigma = -\\frac{M y}{I}$.',
+              passed: true,
+              failure_reason: null,
+              cited_chunk_ids: [882310445],
+              lexical_overlap: 0.89,
+            },
+          ],
+        },
+      });
+    });
+
+    try {
+      const savedKey = localStorage.getItem('aegis_api_key');
+      if (savedKey && !$('apiKey').value) {
+        $('apiKey').value = savedKey;
+      }
+      $('apiKey').addEventListener('input', (e) => {
+        localStorage.setItem('aegis_api_key', e.target.value.trim());
+      });
+    } catch (_) {}
+    checkHealth();
+  </script>
+</body>
+</html>

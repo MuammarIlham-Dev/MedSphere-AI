@@ -5,7 +5,7 @@ ALTER TABLE public.doctor_schedules ADD CONSTRAINT doctor_schedules_doctor_id_we
 
 -- Add amount_charged to appointments for truthful analytics
 ALTER TABLE public.appointments 
-  ADD COLUMN amount_charged numeric(10,2);
+  ADD COLUMN IF NOT EXISTS amount_charged numeric(10,2);
 
 -- Redefine protect_doctor_fields to cover all professional fields
 CREATE OR REPLACE FUNCTION public.protect_doctor_fields()

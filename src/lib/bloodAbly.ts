@@ -30,7 +30,7 @@ export function getBloodAbly(): Ably.Realtime {
         }
         const tokenRequest = await res.json();
         cb(null, tokenRequest);
-      } catch (err: any) {
+      } catch (err: unknown) {
         cb(err instanceof Error ? err.message : String(err), null);
       }
     },

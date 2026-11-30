@@ -1,17 +1,8 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { ChartCard } from '@/components/charts/ChartCard';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { Skeleton } from '@/components/ui/KpiCard';
-
-interface AnalyticsData {
-  videoCount: number;
-  clinicCount: number;
-  totalRevenue: number;
-  completedCount: number;
-  ratingAvg: string;
-  ratingCount: number;
-}
 
 export function DoctorAnalytics({ doctorId }: { doctorId: string }) {
   const { data, isLoading } = useQuery({

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-floating-promises, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument */
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -43,9 +42,9 @@ export function DoctorOnboarding({ profileId }: { profileId: string }) {
         consultation_fee: values.consultation_fee,
       });
       toast('success', 'Application submitted for review');
-      queryClient.invalidateQueries({ queryKey: ['my-doctor'] });
-    } catch (err: any) {
-      toast('error', err.message || 'Failed to submit application');
+      void queryClient.invalidateQueries({ queryKey: ['my-doctor'] });
+    } catch (err: unknown) {
+      toast('error', err instanceof Error ? err.message : 'Failed to submit application');
     } finally {
       setBusy(false);
     }
@@ -93,7 +92,7 @@ export function DoctorOnboarding({ profileId }: { profileId: string }) {
             <Input
               id="consultation_fee"
               type="number"
-              label="Consultation Fee ($)"
+              label="Consultation Fee (৳)"
               error={errors.consultation_fee?.message}
               {...register('consultation_fee')}
             />

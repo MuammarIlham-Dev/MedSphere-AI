@@ -1,5 +1,4 @@
-import { formatDate } from '@/lib/utils';
-import { Appointment } from'@/types';
+import { Appointment } from '@/types';
 
 export function downloadIcs(appointment: Appointment) {
  const start = new Date(appointment.scheduled_at);

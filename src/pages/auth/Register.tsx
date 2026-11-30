@@ -10,12 +10,26 @@ import { authService } from '@/services/auth.service';
 import { Turnstile } from '@/components/security/Turnstile';
 import { useUiStore } from '@/stores/uiStore';
 
+const CITIZEN_CITIES = [
+  'Dhaka',
+  'Chittagong',
+  'Rajshahi',
+  'Sylhet',
+  'Khulna',
+  'Rangpur',
+  'Mymensingh',
+  'Barishal',
+];
+
 const schema = z.object({
   full_name: z.string().min(2, 'Enter your full name'),
   email: z.string().email(),
   password: z.string().min(10, 'Minimum 10 characters')
     .regex(/[A-Z]/, 'Add an uppercase letter').regex(/[0-9]/, 'Add a number'),
   role: z.enum(['citizen', 'doctor', 'hospital', 'laboratory', 'pharmacy', 'blood_bank', 'volunteer']),
+  dob: z.string().optional(),
+  gender: z.enum(['', 'male', 'female', 'other']).optional(),
+  city: z.string().optional(),
 });
 type Form = z.infer<typeof schema>;
 
@@ -28,13 +42,39 @@ export default function Register() {
   const navigate = useNavigate();
   const toast = useUiStore((s) => s.toast);
   const { register, handleSubmit, watch, formState: { errors } } = useForm<Form>({
-    resolver: zodResolver(schema), defaultValues: { role: 'citizen' },
+    resolver: zodResolver(schema),
+    defaultValues: { role: 'citizen', dob: '', gender: '', city: '' },
   });
   const role = watch('role');
 
   const onSubmit = async (values: Form) => {
     setBusy(true);
-    const { error } = await authService.signUpEmail(values.email, values.password, values.full_name, values.role, captcha);
+    const hasDemographics =
+      values.role === 'citizen' &&
+      Boolean(values.dob?.trim() || values.gender || values.city?.trim());
+    const demographics = hasDemographics
+      ? {
+          dob: values.dob?.trim() || undefined,
+          gender: (values.gender || undefined) as 'male' | 'female' | 'other' | undefined,
+          city: values.city?.trim() || undefined,
+        }
+      : undefined;
+    const { error } = demographics
+      ? await authService.signUpEmail(
+          values.email,
+          values.password,
+          values.full_name,
+          values.role,
+          captcha,
+          demographics,
+        )
+      : await authService.signUpEmail(
+          values.email,
+          values.password,
+          values.full_name,
+          values.role,
+          captcha,
+        );
     setBusy(false);
     if (error) return toast('error', error.message);
     setDone(true);
@@ -73,6 +113,29 @@ export default function Register() {
             <option value="blood_bank">Blood Bank (requires verification)</option>
             <option value="volunteer">Volunteer</option>
           </Select>
+          {role === 'citizen' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Input
+                id="dob"
+                label="Date of birth"
+                type="date"
+                max={new Date().toISOString().slice(0, 10)}
+                {...register('dob')}
+              />
+              <Select id="gender" label="Biological sex" {...register('gender')}>
+                <option value="">Select…</option>
+                <option value="female">Female</option>
+                <option value="male">Male</option>
+                <option value="other">Other</option>
+              </Select>
+              <Select id="city" label="City" {...register('city')}>
+                <option value="">Select city…</option>
+                {CITIZEN_CITIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </Select>
+            </div>
+          )}
           {STAFF_ROLES.has(role) && (
             <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-700 dark:bg-amber-950 dark:text-amber-300">
               Professional signup is a request only. Your account remains a citizen until an administrator provisions the requested operational role and completes verification.

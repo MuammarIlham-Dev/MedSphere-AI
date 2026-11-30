@@ -1,6 +1,38 @@
 import { supabase } from '@/lib/supabase';
 import { unwrap } from '@/lib/api';
-import type { BloodBank, BloodInventoryRow, BloodRequest, Urgency, BloodGroup } from '@/types';
+import type { BloodBank, BloodInventoryRow, BloodRequest, BloodUnitBag, Urgency, BloodGroup } from '@/types';
+
+export interface BloodDonorDeferral {
+  id: string;
+  bank_id: string;
+  donor_dhi: string;
+  deferral_type: 'temporary' | 'permanent';
+  reason: string;
+  eligible_after: string | null;
+  created_at: string;
+}
+
+export interface BloodInventoryWithBank extends BloodInventoryRow {
+  blood_banks: { name: string; city: string | null; lat: number | null; lng: number | null } | null;
+}
+
+export interface BloodBankOfferRow {
+  offer_id: string;
+  donor_name?: string | null;
+  donor_blood_group: BloodGroup | string;
+  units: number;
+  request_id: string;
+  status: string;
+}
+
+export interface BloodDonorMatchRow {
+  id: string;
+  profile_id: string;
+  blood_group: BloodGroup | string;
+  is_eligible: boolean;
+  is_available: boolean;
+  profiles?: { full_name?: string | null; city?: string | null; lat?: number | null; lng?: number | null } | null;
+}
 
 export const bloodService = {
   myBank: async (): Promise<BloodBank | null> => {
@@ -13,8 +45,8 @@ export const bloodService = {
   inventory: (bankId: string) =>
     unwrap<BloodInventoryRow[]>(supabase.from('blood_inventory').select('*').eq('bank_id', bankId)),
 
-  allInventories: () => 
-    unwrap<any[]>(supabase.from('blood_inventory').select('*, blood_banks(name, city, lat, lng)')),
+  allInventories: () =>
+    unwrap<BloodInventoryWithBank[]>(supabase.from('blood_inventory').select('*, blood_banks(name, city, lat, lng)')),
 
   upsertInventory: async (rows: Array<Pick<BloodInventoryRow, 'bank_id' | 'blood_group' | 'units_available'>>) =>
     Promise.all(rows.map((row) =>
@@ -35,9 +67,16 @@ export const bloodService = {
   },
 
   createRequest: (input: { patient_name: string; blood_group: BloodGroup; units: number; urgency: Urgency; needed_by?: string; notes?: string }) =>
-    supabase.auth.getUser().then(({ data }) =>
-      unwrap<BloodRequest>(supabase.from('blood_requests')
-        .insert({ ...input, requester_id: data.user?.id }).select().single())),
+    unwrap<BloodRequest>(
+      supabase.rpc('create_blood_bank_request', {
+        p_patient_name: input.patient_name,
+        p_blood_group: input.blood_group,
+        p_units: input.units,
+        p_urgency: input.urgency,
+        p_needed_by: input.needed_by ?? null,
+        p_notes: input.notes ?? null,
+      }),
+    ),
 
   nearbyBanks: (city: string) =>
     unwrap<BloodBank[]>(supabase.from('blood_banks').select('*').eq('city', city).eq('verification', 'verified')),
@@ -60,6 +99,9 @@ export const bloodService = {
     }, { onConflict: 'profile_id' }).select().single());
   },
 
+  refreshEligibility: () =>
+    unwrap<boolean>(supabase.rpc('refresh_my_blood_donor_eligibility')),
+
   offerDonation: (requestId: string, units = 1) =>
     unwrap(supabase.rpc('offer_blood_donation', { p_request_id: requestId, p_units: units })),
 
@@ -74,15 +116,73 @@ export const bloodService = {
     })),
 
   bankOffers: (bankId: string) =>
-    unwrap<any[]>(supabase.rpc('get_blood_bank_offers', { p_bank_id: bankId })),
+    unwrap<BloodBankOfferRow[]>(supabase.rpc('get_blood_bank_offers', { p_bank_id: bankId })),
 
-  nearbyDonors: (bloodGroup: string, lat: number, lng: number) => {
+  nearbyDonors: (bloodGroup: string, _lat?: number, _lng?: number) => {
     // Basic implementation: fetch active donors with matching blood group.
     // Real implementation would use PostGIS or Haversine function via RPC for radius search.
-    return unwrap(supabase.from('blood_donors')
+    return unwrap<BloodDonorMatchRow[]>(supabase.from('blood_donors')
       .select('*, profiles(full_name, city, lat, lng)')
       .eq('blood_group', bloodGroup)
       .eq('is_eligible', true)
       .limit(50));
-  }
+  },
+
+  unitBags: (bankId: string) =>
+    unwrap<BloodUnitBag[]>(
+      supabase
+        .from('blood_unit_bags')
+        .select('*')
+        .eq('bank_id', bankId)
+        .order('expires_at', { ascending: true })
+        .limit(100),
+    ),
+
+  addUnitBag: (input: {
+    bankId: string;
+    bagCode: string;
+    bloodGroup: BloodGroup;
+    componentType: BloodUnitBag['component_type'];
+    expiresAt: string;
+    ttiStatus?: BloodUnitBag['tti_status'];
+    crossmatchPatientDhi?: string | null;
+  }) =>
+    unwrap<BloodUnitBag>(
+      supabase.rpc('add_blood_unit_bag', {
+        p_bank_id: input.bankId,
+        p_bag_code: input.bagCode.trim(),
+        p_blood_group: input.bloodGroup,
+        p_component_type: input.componentType,
+        p_expires_at: input.expiresAt,
+        p_tti_status: input.ttiStatus ?? 'cleared',
+        p_crossmatch_patient_dhi: input.crossmatchPatientDhi?.trim() || null,
+      }),
+    ),
+
+  donorDeferrals: (bankId: string) =>
+    unwrap<BloodDonorDeferral[]>(
+      supabase
+        .from('blood_donor_deferrals')
+        .select('*')
+        .eq('bank_id', bankId)
+        .order('created_at', { ascending: false })
+        .limit(50),
+    ),
+
+  recordDonorDeferral: (input: {
+    bankId: string;
+    donorDhi: string;
+    deferralType: 'temporary' | 'permanent';
+    reason: string;
+    eligibleAfter?: string | null;
+  }) =>
+    unwrap<BloodDonorDeferral>(
+      supabase.rpc('record_donor_deferral', {
+        p_bank_id: input.bankId,
+        p_donor_dhi: input.donorDhi.trim(),
+        p_deferral_type: input.deferralType,
+        p_reason: input.reason.trim(),
+        p_eligible_after: input.deferralType === 'temporary' ? (input.eligibleAfter || null) : null,
+      }),
+    ),
 };

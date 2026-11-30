@@ -22,8 +22,8 @@ export function useDonorBloodBroadcasts() {
       void qc.invalidateQueries({ queryKey: ['blood-broadcasts', 'donor'] });
       void qc.invalidateQueries({ queryKey: ['blood-broadcast-responses', 'mine'] });
     };
-    void channel.subscribe('blood:broadcast', onEvent);
-    return () => { void channel.unsubscribe('blood:broadcast', onEvent); };
+    Promise.resolve(channel.subscribe('blood:broadcast', onEvent)).catch(() => undefined);
+    return () => { Promise.resolve(channel.unsubscribe('blood:broadcast', onEvent)).catch(() => undefined); };
   }, [profile?.city, qc]);
 
   return query;
@@ -82,8 +82,8 @@ export function useHospitalBloodBroadcasts(hospitalId?: string) {
       void qc.invalidateQueries({ queryKey: ['hospital-blood-broadcast-responses'] });
       void qc.invalidateQueries({ queryKey: ['blood-request-coverage'] });
     };
-    void channel.subscribe('blood:broadcast', onEvent);
-    return () => { void channel.unsubscribe('blood:broadcast', onEvent); };
+    Promise.resolve(channel.subscribe('blood:broadcast', onEvent)).catch(() => undefined);
+    return () => { Promise.resolve(channel.unsubscribe('blood:broadcast', onEvent)).catch(() => undefined); };
   }, [hospitalId, qc]);
 
   return query;

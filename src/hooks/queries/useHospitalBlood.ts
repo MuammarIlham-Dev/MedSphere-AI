@@ -1,6 +1,7 @@
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { hospitalBloodService } from '@/services/hospitalBlood.service';
 import { useUiStore } from '@/stores/uiStore';
+import type { BloodGroup, Urgency } from '@/types';
 
 const inv=(qc:ReturnType<typeof useQueryClient>)=>{
   void qc.invalidateQueries({queryKey:['hospital-blood-requests']});
@@ -13,7 +14,7 @@ export const useHospitalBloodRequests=(hospitalId?:string)=>useQuery({
 });
 export const useCreateHospitalBloodRequest=(hospitalId?:string)=>{
   const qc=useQueryClient(),toast=useUiStore(s=>s.toast);
-  return useMutation({mutationFn:(v:{patientName:string;bloodGroup:any;units:number;urgency:any;neededBy?:string;notes?:string})=>hospitalBloodService.create(hospitalId!,v),
+  return useMutation({mutationFn:(v:{patientName:string;bloodGroup:BloodGroup;units:number;urgency:Urgency;neededBy?:string;notes?:string})=>hospitalBloodService.create(hospitalId!,v),
     onSuccess:()=>{inv(qc);toast('success','Blood requisition sent to the network')},onError:(e:Error)=>toast('error',e.message)});
 };
 export const useCancelHospitalBloodRequest=()=>{

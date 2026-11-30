@@ -28,8 +28,8 @@ export function useEmergency(id: string | undefined) {
     if (!id) return;
     const ch = emergencyChannel(`sos:emergency:${id}`);
     const onUpdate = () => { void qc.invalidateQueries({ queryKey: ['emergency', id] }); };
-    void ch.subscribe('emergency:update', onUpdate);
-    return () => { void ch.unsubscribe('emergency:update', onUpdate); };
+    Promise.resolve(ch.subscribe('emergency:update', onUpdate)).catch(() => undefined);
+    return () => { Promise.resolve(ch.unsubscribe('emergency:update', onUpdate)).catch(() => undefined); };
   }, [id, qc]);
 
   return query;
@@ -51,11 +51,53 @@ export function useActiveEmergency() {
       void qc.invalidateQueries({ queryKey: ['emergency', 'active'] });
       void qc.invalidateQueries({ queryKey: ['emergency', id] });
     };
-    void ch.subscribe('emergency:update', onUpdate);
-    return () => { void ch.unsubscribe('emergency:update', onUpdate); };
+    Promise.resolve(ch.subscribe('emergency:update', onUpdate)).catch(() => undefined);
+    return () => { Promise.resolve(ch.unsubscribe('emergency:update', onUpdate)).catch(() => undefined); };
   }, [query.data?.id, qc]);
 
   return query;
+}
+
+export function useEmergencyMedicalId(emergencyId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['emergency-medical-id', emergencyId],
+    queryFn: () => emergencyService.getEmergencyMedicalId(emergencyId!),
+    enabled: Boolean(emergencyId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useCancelMyEmergency() {
+  const toast = useUiStore((s) => s.toast);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ emergencyId, reason }: { emergencyId: string; reason?: string }) =>
+      emergencyService.cancelMyEmergency(emergencyId, reason),
+    onSuccess: (_data, vars) => {
+      toast('success', 'Emergency SOS cancelled.');
+      void qc.invalidateQueries({ queryKey: ['emergency', 'active'] });
+      void qc.invalidateQueries({ queryKey: ['emergency', vars.emergencyId] });
+      void qc.invalidateQueries({ queryKey: ['active-emergencies'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to cancel SOS'),
+  });
+}
+
+export function useSetEmergencySilentMode() {
+  const toast = useUiStore((s) => s.toast);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ emergencyId, silent, notes }: { emergencyId: string; silent: boolean; notes?: string }) =>
+      emergencyService.setEmergencySilentMode(emergencyId, silent, notes),
+    onSuccess: (_data, vars) => {
+      toast('success', vars.silent ? 'Silent SOS discreet mode enabled' : 'Silent SOS updated');
+      void qc.invalidateQueries({ queryKey: ['emergency', 'active'] });
+      void qc.invalidateQueries({ queryKey: ['emergency', vars.emergencyId] });
+      void qc.invalidateQueries({ queryKey: ['emergency-medical-id', vars.emergencyId] });
+      void qc.invalidateQueries({ queryKey: ['active-emergencies'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to update silent mode'),
+  });
 }
 
 export function useAmbulanceTrack(ambulanceId: string | undefined) {
@@ -88,7 +130,7 @@ export function useAmbulanceTrack(ambulanceId: string | undefined) {
 
     return () => {
       active = false;
-      void ch.unsubscribe('track:loc', onLoc);
+      Promise.resolve(ch.unsubscribe('track:loc', onLoc)).catch(() => undefined);
     };
   }, [ambulanceId]);
 
@@ -158,6 +200,41 @@ export function useDispatchNearest() {
   });
 }
 
+export function useDispatchSpecificAmbulance() {
+  const toast = useUiStore((s) => s.toast);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ emergencyId, ambulanceId }: { emergencyId: string; ambulanceId: string }) =>
+      emergencyService.dispatchEmergencyAmbulance(emergencyId, ambulanceId),
+    onSuccess: (_d, vars) => {
+      toast('success', 'Selected ambulance unit offered to the driver.');
+      void qc.invalidateQueries({ queryKey: ['active-emergencies'] });
+      void qc.invalidateQueries({ queryKey: ['emergency-current-dispatch', vars.emergencyId] });
+      void qc.invalidateQueries({ queryKey: ['emergency-dispatch-candidates', vars.emergencyId] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Unit dispatch failed'),
+  });
+}
+
+export function useTriggerEscalation() {
+  const toast = useUiStore((s) => s.toast);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (emergencyId: string) => emergencyService.triggerEscalation(emergencyId),
+    onSuccess: (count, emergencyId) => {
+      toast(
+        count > 0 ? 'success' : 'info',
+        count > 0
+          ? `Escalated ${count} expired agency offer${count === 1 ? '' : 's'} to backup units.`
+          : 'No expired agency offers require escalation.',
+      );
+      void qc.invalidateQueries({ queryKey: ['emergency-agency-dispatches', emergencyId] });
+      void qc.invalidateQueries({ queryKey: ['active-emergencies'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Escalation check failed'),
+  });
+}
+
 export function useCancelEmergencyDispatch() {
   const toast = useUiStore((s) => s.toast);
   const qc = useQueryClient();
@@ -204,5 +281,37 @@ export function useEmergencyStatusAction() {
       void qc.invalidateQueries({ queryKey: ['emergency', 'active'] });
     },
     onError: (e) => toast('error', e instanceof Error ? e.message : 'Status update failed'),
+  });
+}
+
+export function useVerifiedErHospitals(city?: string, enabled = true) {
+  return useQuery({
+    queryKey: ['verified-er-hospitals', city ?? 'all'],
+    queryFn: () => emergencyService.listVerifiedErHospitals(city),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useAssignEmergencyHospital() {
+  const toast = useUiStore((s) => s.toast);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ emergencyId, hospitalId }: { emergencyId: string; hospitalId: string }) =>
+      emergencyService.assignEmergencyHospital(emergencyId, hospitalId),
+    onSuccess: () => {
+      toast('success', 'Receiving hospital ER notified');
+      void qc.invalidateQueries({ queryKey: ['active-emergencies'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to assign hospital ER'),
+  });
+}
+
+export function useHospitalIncomingEmergencies(enabled = true) {
+  return useQuery({
+    queryKey: ['hospital-incoming-emergencies'],
+    queryFn: emergencyService.hospitalIncomingEmergencies,
+    enabled,
+    refetchInterval: 20_000,
   });
 }

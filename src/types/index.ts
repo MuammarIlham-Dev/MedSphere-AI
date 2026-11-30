@@ -40,10 +40,23 @@ export interface Profile {
   weight_kg: number | null;
   height_cm: number | null;
   emergency_contacts: EmergencyContact[];
+  notification_preferences?: NotificationPreferences;
+  preferred_language?: string;
+  timezone?: string;
   mfa_enabled: boolean;
   onboarding_completed: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface NotificationPreferences {
+  sms: boolean;
+  email: boolean;
+  web_push: boolean;
+  appointments: boolean;
+  labs: boolean;
+  refills: boolean;
+  emergency: boolean;
 }
 
 export interface EmergencyContact { name: string; phone: string; relation: string }
@@ -66,6 +79,8 @@ export interface Hospital {
   icu_available: number;
   ot_count: number;
   emergency_capacity: number;
+  er_diversion?: boolean;
+  trauma_level?: number | null;
   verification: VerificationStatus;
 }
 
@@ -148,6 +163,7 @@ export interface Appointment {
   doctor_name?: string;
   specialty?: string;
   patient_name?: string;
+  hospital_name?: string | null;
 }
 
 export interface MedicationReminder {
@@ -382,6 +398,8 @@ export interface RegisterRecipientInput {
   age?: number;
   city?: string;
   hospital_id?: string;
+  digital_health_id?: string;
+  profile_id?: string;
 }
 
 export interface GovOverview {
@@ -418,6 +436,186 @@ export interface OrganStats {
   accepted: number;
   transplanted: number;
   byOrgan: Array<{ organ: OrganType; waiting: number }>;
+}
+
+export interface PatientClinicalProfile {
+  profile_id: string;
+  allergies: string[];
+  chronic_conditions: string[];
+  insurance: { provider?: string; policy_no?: string; plan?: string; valid_until?: string };
+}
+
+export interface VaccinationRecord {
+  id: string;
+  patient_id: string;
+  vaccine_name: string;
+  dose_no: number;
+  administered_at: string;
+  administered_by: string | null;
+  batch_no: string | null;
+  next_due_at: string | null;
+}
+
+export interface AppointmentFeedback {
+  appointment_id: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+}
+
+export interface CareConversationSummary {
+  id: string;
+  appointment_id: string | null;
+  subject: string | null;
+  created_at: string;
+  counterpart_name: string;
+  counterpart_role: string;
+  specialty: string | null;
+  appointment_status: AppointmentStatus | null;
+  scheduled_at: string | null;
+  last_message: string | null;
+  last_message_at: string | null;
+}
+
+export interface PrescriptionRefillRequest {
+  id: string;
+  prescription_id: string;
+  patient_id: string;
+  doctor_id?: string;
+  patient_name?: string;
+  status: 'requested' | 'approved' | 'declined' | 'cancelled';
+  patient_note: string | null;
+  decision_note: string | null;
+  resolved_prescription_id?: string | null;
+  created_at: string;
+  medicines?: string[];
+}
+
+export interface PrescriptionSubstitution {
+  id: string;
+  share_id: string;
+  prescription_id: string;
+  prescription_item_id: string;
+  pharmacy_id: string;
+  doctor_id: string;
+  patient_id: string;
+  suggested_medicine_id: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'declined';
+  doctor_note: string | null;
+  created_at: string;
+}
+
+export interface HospitalDoctorRequest {
+  id: string;
+  doctor_id: string;
+  hospital_id: string;
+  status: 'pending' | 'approved' | 'declined' | 'revoked';
+  notes: string | null;
+  created_at: string;
+}
+
+export interface InpatientCareEntry {
+  id: string;
+  admission_id: string;
+  hospital_id: string;
+  patient_id: string;
+  author_id: string;
+  author_name: string;
+  author_role: string;
+  entry_type: 'round_note' | 'vitals' | 'mar' | 'nursing_note';
+  vitals: Record<string, string | number>;
+  medication_name: string | null;
+  dose: string | null;
+  mar_status: 'given' | 'held' | 'refused' | 'scheduled' | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface ClinicalReferral {
+  id: string;
+  patient_id: string;
+  referring_doctor_id: string;
+  appointment_id: string | null;
+  target_specialty: string;
+  target_doctor_id: string | null;
+  urgency: Urgency;
+  clinical_summary: string;
+  status: 'open' | 'booked' | 'completed' | 'cancelled';
+  booked_appointment_id: string | null;
+  created_at: string;
+}
+
+export interface EmergencyMedicalId {
+  emergency_id: string;
+  digital_health_id: string;
+  full_name: string;
+  blood_group: BloodGroup | null;
+  gender: Gender | null;
+  allergies: string[];
+  chronic_conditions: string[];
+  emergency_contacts: EmergencyContact[];
+  silent_mode: boolean;
+  emergency_notes: string | null;
+}
+
+export interface PatientDependent {
+  id: string;
+  guardian_id: string;
+  full_name: string;
+  relation: 'child' | 'parent' | 'spouse' | 'ward' | 'other';
+  dob: string | null;
+  gender: Gender | null;
+  blood_group: BloodGroup | null;
+  allergies: string[];
+  chronic_conditions: string[];
+  created_at: string;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  patient_id: string;
+  reference_type: 'appointment' | 'lab_order' | 'pharmacy_share' | 'admission';
+  reference_id: string;
+  amount_bdt: number;
+  payment_method: 'clinic_cash' | 'card_sandbox' | 'mobile_wallet_sandbox' | 'insurance_covered';
+  status: 'pending_verification' | 'paid' | 'refunded';
+  invoice_number: string;
+  paid_at: string;
+}
+
+export interface InsuranceClaim {
+  id: string;
+  patient_id: string;
+  policy_provider: string;
+  policy_no: string;
+  reference_type: 'appointment' | 'lab_order' | 'pharmacy_share' | 'admission';
+  reference_id: string;
+  claimed_amount_bdt: number;
+  approved_amount_bdt: number;
+  status: 'submitted' | 'in_review' | 'approved' | 'declined';
+  notes: string | null;
+  created_at: string;
+}
+
+export interface DoctorPublicReview {
+  rating: number;
+  comment: string | null;
+  reviewer_label: string;
+  created_at: string;
+}
+
+export interface BloodUnitBag {
+  id: string;
+  bank_id: string;
+  bag_code: string;
+  blood_group: BloodGroup;
+  component_type: 'whole_blood' | 'prbc' | 'platelets' | 'ffp' | 'cryo';
+  collected_at: string;
+  expires_at: string;
+  tti_status: 'pending' | 'cleared' | 'reactive';
+  crossmatch_patient_dhi: string | null;
+  status: 'available' | 'reserved' | 'transfused' | 'quarantined' | 'discarded';
 }
 
 export type AblyEventMap = {

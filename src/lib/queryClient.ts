@@ -7,6 +7,7 @@ export const queryClient = new QueryClient({
       staleTime: 30_000,
       retry: (failureCount, error) => {
         if (failureCount >= 2) return false;
+        if (error instanceof Error && error.message === 'Not authenticated') return false;
         if (error instanceof ApiError) {
           const nonRetryCodes = ['AUTH', 'UNAUTHORIZED', 'FORBIDDEN', '401', '403', 'PGRST301'];
           if (nonRetryCodes.includes(error.code.toUpperCase())) return false;

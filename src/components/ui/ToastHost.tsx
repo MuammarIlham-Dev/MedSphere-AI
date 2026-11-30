@@ -7,7 +7,7 @@ export function ToastHost() {
   const { toasts, dismiss } = useUiStore();
   const icons = { success: IoCheckmarkCircle, error: IoAlertCircle, info: IoInformationCircle };
   return (
-    <div aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-80 flex-col gap-2">
+    <div aria-live="polite" className="pointer-events-none fixed bottom-20 right-4 lg:bottom-4 z-[60] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {toasts.map((t) => {
         const Icon = icons[t.kind];
         return (

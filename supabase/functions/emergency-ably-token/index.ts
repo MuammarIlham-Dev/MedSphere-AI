@@ -1,31 +1,44 @@
-// @ts-nocheck
 // Deploy: supabase functions deploy emergency-ably-token
 // Secret: supabase secrets set ABLY_API_KEY=keyId:keySecret
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import Ably from 'npm:ably';
+import { handleOptions, jsonResponse, textResponse } from '../_shared/cors.ts';
+import { sosOperatorChannel } from '../_shared/channels.ts';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const ACTIVE = ['active', 'dispatched', 'on_scene', 'transporting', 'arrived'];
 
-const ACTIVE = ['active','dispatched','on_scene','transporting','arrived'];
+interface AgencyStatus {
+  is_active?: boolean;
+  verification?: string;
+}
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+interface AgencyMembershipRow {
+  agency_id: string;
+  emergency_agencies: AgencyStatus | AgencyStatus[] | null;
+}
+
+Deno.serve(async (req: Request) => {
+  const preflight = handleOptions(req);
+  if (preflight) return preflight;
+  if (req.method !== 'POST') return textResponse(req, 'method not allowed', 405);
 
   const jwt = req.headers.get('Authorization')?.replace('Bearer ', '');
-  if (!jwt) return new Response('unauthorized', { status: 401, headers: CORS });
+  if (!jwt) return textResponse(req, 'unauthorized', 401);
 
-  const supa = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_ANON_KEY')!,
-    { global: { headers: { Authorization: `Bearer ${jwt}` } } },
-  );
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const apiKey = Deno.env.get('ABLY_API_KEY');
+  if (!supabaseUrl || !anonKey || !apiKey) {
+    return textResponse(req, 'realtime service is not configured', 503);
+  }
+
+  const supa = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+  });
 
   const { data: { user }, error: authError } = await supa.auth.getUser();
-  if (authError || !user) return new Response('unauthorized', { status: 401, headers: CORS });
+  if (authError || !user) return textResponse(req, 'unauthorized', 401);
 
   const { data: profile } = await supa
     .from('profiles')
@@ -37,17 +50,17 @@ Deno.serve(async (req) => {
   const capability: Record<string, string[]> = {};
 
   if (role === 'emergency_operator') {
-    capability[`sos:operator:${profile?.city ?? 'national'}`] = ['subscribe'];
+    capability[sosOperatorChannel(profile?.city)] = ['subscribe'];
     capability['track:ambulance:*'] = ['subscribe'];
   }
 
-  if (['admin','super_admin'].includes(role)) {
+  if (['admin', 'super_admin'].includes(role)) {
     capability['sos:operator:*'] = ['subscribe'];
     capability['track:ambulance:*'] = ['subscribe'];
   }
 
-  if (['government'].includes(role)) {
-    capability[`sos:operator:${profile?.city ?? 'national'}`] = ['subscribe'];
+  if (role === 'government') {
+    capability[sosOperatorChannel(profile?.city)] = ['subscribe'];
   }
 
   if (role === 'ambulance_driver') {
@@ -58,7 +71,7 @@ Deno.serve(async (req) => {
 
     for (const ambulance of ambulances ?? []) {
       capability[`sos:ambulance:${ambulance.id}`] = ['subscribe'];
-      capability[`track:ambulance:${ambulance.id}`] = ['publish','subscribe'];
+      capability[`track:ambulance:${ambulance.id}`] = ['publish', 'subscribe'];
     }
   }
 
@@ -69,14 +82,28 @@ Deno.serve(async (req) => {
       .eq('user_id', user.id)
       .eq('is_active', true);
 
-    for (const membership of memberships ?? []) {
-      if (membership.emergency_agencies?.is_active && membership.emergency_agencies?.verification === 'verified') {
+    for (const membership of (memberships ?? []) as AgencyMembershipRow[]) {
+      const agencyMeta = Array.isArray(membership.emergency_agencies)
+        ? membership.emergency_agencies[0]
+        : membership.emergency_agencies;
+      if (agencyMeta?.is_active && agencyMeta?.verification === 'verified') {
         capability[`sos:agency:${membership.agency_id}`] = ['subscribe'];
       }
     }
   }
 
-  if (role === 'citizen') {
+  if (role === 'hospital') {
+    const { data: hospitals } = await supa
+      .from('hospitals')
+      .select('id')
+      .eq('owner_id', user.id);
+
+    for (const hosp of hospitals ?? []) {
+      capability[`sos:hospital:${hosp.id}`] = ['subscribe'];
+    }
+  }
+
+  if (role === 'citizen' || role === 'doctor') {
     const { data: emergencies } = await supa
       .from('emergencies')
       .select('id,assigned_ambulance_id')
@@ -94,9 +121,6 @@ Deno.serve(async (req) => {
     }
   }
 
-  const apiKey = Deno.env.get('ABLY_API_KEY');
-  if (!apiKey) return new Response('ABLY_API_KEY not configured', { status: 500, headers: CORS });
-
   const rest = new Ably.Rest(apiKey);
   const tokenRequest = await rest.auth.createTokenRequest({
     clientId: user.id,
@@ -104,7 +128,5 @@ Deno.serve(async (req) => {
     ttl: 60 * 60 * 1000,
   });
 
-  return new Response(JSON.stringify(tokenRequest), {
-    headers: { ...CORS, 'Content-Type': 'application/json' },
-  });
+  return jsonResponse(req, tokenRequest);
 });

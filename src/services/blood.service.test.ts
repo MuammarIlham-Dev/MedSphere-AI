@@ -18,10 +18,10 @@ describe('blood.service', () => {
   });
 
   it('registerAsDonor updates donor eligibility in database', async () => {
-    vi.mocked(supabase.auth.getUser).mockResolvedValueOnce({ data: { user: { id: 'u1' } }, error: null } as any);
+    vi.mocked(supabase.auth.getUser).mockResolvedValueOnce({ data: { user: { id: 'u1' } }, error: null } as never);
     
     const mockUpsert = vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ single: vi.fn().mockResolvedValue({ data: { id: 'd1' }, error: null }) }) });
-    vi.mocked(supabase.from).mockReturnValue({ upsert: mockUpsert } as any);
+    vi.mocked(supabase.from).mockReturnValue({ upsert: mockUpsert } as never);
 
     await bloodService.registerAsDonor({ blood_group: 'A+', is_available: true });
 
@@ -38,7 +38,7 @@ describe('blood.service', () => {
       data: { bank_id: 'b1', blood_group: 'A+', units_available: 8, units_reserved: 2 },
       error: null
     });
-    vi.mocked(supabase.rpc).mockImplementation(mockRpc as any);
+    vi.mocked(supabase.rpc).mockImplementation(mockRpc as never);
 
     await bloodService.upsertInventory([{ bank_id: 'b1', blood_group: 'A+', units_available: 8 }]);
 
@@ -49,24 +49,77 @@ describe('blood.service', () => {
     });
   });
 
-  it('createRequest filters out incorrect urgency mapping', async () => {
-    vi.mocked(supabase.auth.getUser).mockResolvedValueOnce({ data: { user: { id: 'u1' } }, error: null } as any);
-    const mockInsert = vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ single: vi.fn().mockResolvedValue({ data: { id: 'req1' }, error: null }) }) });
-    vi.mocked(supabase.from).mockReturnValue({ insert: mockInsert } as any);
+  it('createRequest calls create_blood_bank_request RPC with explicit fields', async () => {
+    const mockRpc = vi.fn().mockResolvedValue({ data: { id: 'req1' }, error: null });
+    vi.mocked(supabase.rpc).mockImplementation(mockRpc as never);
 
     await bloodService.createRequest({
       patient_name: 'John Doe',
       blood_group: 'O-',
       units: 2,
-      urgency: 'critical' // Must pass correct Enum
+      urgency: 'critical',
     });
 
-    expect(mockInsert).toHaveBeenCalledWith({
-      patient_name: 'John Doe',
-      blood_group: 'O-',
-      units: 2,
-      urgency: 'critical',
-      requester_id: 'u1'
+    expect(mockRpc).toHaveBeenCalledWith('create_blood_bank_request', {
+      p_patient_name: 'John Doe',
+      p_blood_group: 'O-',
+      p_units: 2,
+      p_urgency: 'critical',
+      p_needed_by: null,
+      p_notes: null,
+    });
+  });
+
+  it('manages blood component unit bags and donor deferrals through RPCs and scoped queries', async () => {
+    vi.mocked(supabase.from).mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          order: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue({ data: [{ id: 'bag-1', bag_code: 'BAG-1' }], error: null }),
+          }),
+        }),
+      }),
+    } as never);
+
+    vi.mocked(supabase.rpc)
+      .mockResolvedValueOnce({ data: { id: 'bag-1', bag_code: 'BAG-1' }, error: null } as never)
+      .mockResolvedValueOnce({ data: { id: 'def-1', deferral_type: 'temporary' }, error: null } as never);
+
+    const bags = await bloodService.unitBags('bank-1');
+    expect(bags).toHaveLength(1);
+
+    await bloodService.addUnitBag({
+      bankId: 'bank-1',
+      bagCode: 'BAG-1',
+      bloodGroup: 'O+',
+      componentType: 'prbc',
+      expiresAt: '2026-12-20',
+      ttiStatus: 'cleared',
+      crossmatchPatientDhi: 'MSH-222',
+    });
+    expect(supabase.rpc).toHaveBeenCalledWith('add_blood_unit_bag', {
+      p_bank_id: 'bank-1',
+      p_bag_code: 'BAG-1',
+      p_blood_group: 'O+',
+      p_component_type: 'prbc',
+      p_expires_at: '2026-12-20',
+      p_tti_status: 'cleared',
+      p_crossmatch_patient_dhi: 'MSH-222',
+    });
+
+    await bloodService.recordDonorDeferral({
+      bankId: 'bank-1',
+      donorDhi: 'MSH-999',
+      deferralType: 'temporary',
+      reason: 'Recent malaria travel',
+      eligibleAfter: '2027-01-15',
+    });
+    expect(supabase.rpc).toHaveBeenCalledWith('record_donor_deferral', {
+      p_bank_id: 'bank-1',
+      p_donor_dhi: 'MSH-999',
+      p_deferral_type: 'temporary',
+      p_reason: 'Recent malaria travel',
+      p_eligible_after: '2027-01-15',
     });
   });
 });

@@ -17,7 +17,7 @@ export function useBloodInventory(bankId: string | undefined) {
   });
   useEffect(() => {
     if (!bankId) return;
-    const ch = supabase.channel(`blood:${bankId}`)
+    const ch = supabase.channel(`blood:${bankId}:${crypto.randomUUID()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'blood_inventory', filter: `bank_id=eq.${bankId}` },
         () => qc.invalidateQueries({ queryKey: ['blood-inventory', bankId] }))
       .subscribe();
@@ -33,7 +33,7 @@ export function useAllBloodInventories() {
     queryFn: bloodService.allInventories,
   });
   useEffect(() => {
-    const ch = supabase.channel('all-blood-inventory')
+    const ch = supabase.channel(`all-blood-inventory:${crypto.randomUUID()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'blood_inventory' },
         () => qc.invalidateQueries({ queryKey: ['all-blood-inventories'] }))
       .subscribe();
@@ -126,5 +126,64 @@ export function useNearbyDonors(bloodGroup: string, lat: number, lng: number) {
     queryKey: ['nearby-donors', bloodGroup, lat, lng],
     queryFn: () => bloodService.nearbyDonors(bloodGroup, lat, lng),
     enabled: !!bloodGroup,
+  });
+}
+
+export function useAcceptBloodDonationOffer() {
+  const qc = useQueryClient();
+  const toast = useUiStore((s) => s.toast);
+  return useMutation({
+    mutationFn: (offerId: string) => bloodService.acceptDonationOffer(offerId),
+    onSuccess: () => {
+      toast('success', 'Donation offer accepted');
+      void qc.invalidateQueries({ queryKey: ['blood-bank-offers'] });
+      void qc.invalidateQueries({ queryKey: ['blood-requests'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to accept offer'),
+  });
+}
+
+export function useBloodUnitBags(bankId?: string) {
+  return useQuery({
+    queryKey: ['blood-unit-bags', bankId],
+    queryFn: () => bloodService.unitBags(bankId!),
+    enabled: !!bankId,
+    refetchInterval: 30000,
+  });
+}
+
+export function useAddBloodUnitBag() {
+  const qc = useQueryClient();
+  const toast = useUiStore((s) => s.toast);
+  return useMutation({
+    mutationFn: bloodService.addUnitBag,
+    onSuccess: (_, v) => {
+      toast('success', 'Blood unit bag registered');
+      void qc.invalidateQueries({ queryKey: ['blood-unit-bags', v.bankId] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to register blood unit bag'),
+  });
+}
+
+export function useDonorDeferrals(bankId?: string) {
+  return useQuery({
+    queryKey: ['blood-donor-deferrals', bankId],
+    queryFn: () => bloodService.donorDeferrals(bankId!),
+    enabled: !!bankId,
+    refetchInterval: 60000,
+  });
+}
+
+export function useRecordDonorDeferral() {
+  const qc = useQueryClient();
+  const toast = useUiStore((s) => s.toast);
+  return useMutation({
+    mutationFn: bloodService.recordDonorDeferral,
+    onSuccess: (_, v) => {
+      toast('success', 'Donor deferral recorded');
+      void qc.invalidateQueries({ queryKey: ['blood-donor-deferrals', v.bankId] });
+      void qc.invalidateQueries({ queryKey: ['nearby-donors'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Unable to record donor deferral'),
   });
 }

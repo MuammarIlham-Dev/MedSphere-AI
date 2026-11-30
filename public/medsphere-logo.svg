@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 56" width="220" height="56" role="img" aria-label="MedSphere AI">
+  <defs>
+    <linearGradient id="ms-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0891b2"/>
+      <stop offset="100%" stop-color="#0e7490"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="6" width="44" height="44" rx="12" fill="url(#ms-grad)"/>
+  <path d="M26 16v24M14 28h24" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="40" cy="14" r="4" fill="#22d3ee"/>
+  <text x="58" y="29" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="20" font-weight="800" letter-spacing="-0.4" fill="#0f172a">MedSphere <tspan fill="#0891b2">AI</tspan></text>
+  <text x="59" y="43" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.6" fill="#64748b">CONNECTED HEALTHCARE</text>
+</svg>

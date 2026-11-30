@@ -3,20 +3,181 @@
 @tailwind utilities;
 
 @layer base {
-  html { @apply scroll-smooth; }
+  :root {
+    color-scheme: light dark;
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]),
+  html.dark {
+    color-scheme: dark;
+  }
+  :root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+  html {
+    @apply scroll-smooth;
+    scroll-padding-top: 84px;
+  }
   body { @apply bg-surface-soft text-slate-800 antialiased dark:bg-surface-dark dark:text-slate-100; }
   :focus-visible { @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-surface dark:ring-offset-surface-dark rounded-md; }
   * { scrollbar-width: thin; scrollbar-color: theme('colors.slate.300') transparent; }
 }
 @layer components {
   .glass { @apply bg-white/70 backdrop-blur-xl dark:bg-surface-dark-soft/70 border border-white/40 dark:border-white/10; }
+  .section-eyebrow-rule {
+    position: relative;
+    padding-bottom: 1.125rem;
+  }
+  .section-eyebrow-rule::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 1px;
+    width: 128px;
+    height: 1px;
+    background: rgba(14, 116, 144, 0.22);
+  }
+  .section-eyebrow-rule::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 0;
+    width: 48px;
+    height: 2.5px;
+    border-radius: 9999px;
+    background: #0891b2;
+    box-shadow: 0 0 10px rgba(8, 145, 178, 0.35);
+  }
+  html.dark .section-eyebrow-rule::before {
+    background: rgba(103, 232, 249, 0.18);
+  }
+  html.dark .section-eyebrow-rule::after {
+    background: #38e8ff;
+    box-shadow: 0 0 12px rgba(56, 232, 255, 0.72);
+  }
+  .ocean-grid {
+    background-image: radial-gradient(rgba(8, 145, 178, 0.15) 1px, transparent 1px);
+    background-size: 36px 36px;
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, black 30%, transparent 82%);
+  }
+  html.dark .ocean-grid {
+    background-image: radial-gradient(rgba(125, 211, 252, 0.14) 1px, transparent 1px);
+  }
+  .ocean-specular {
+    position: relative;
+  }
+  .ocean-specular::before {
+    content: '';
+    position: absolute;
+    inset-inline: 10%;
+    top: 0;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
+  }
+  html.dark .ocean-specular::before {
+    background: linear-gradient(90deg, transparent, rgba(165, 243, 252, 0.28), transparent);
+  }
 }
 @layer utilities {
   .pb-safe { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
   .pt-safe { padding-top: max(1rem, env(safe-area-inset-top)); }
   .bottom-safe { bottom: env(safe-area-inset-bottom, 0px); }
   .tap-highlight-transparent { -webkit-tap-highlight-color: transparent; }
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
 }
+
+.rag-field:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #d93025;
+  background-color: rgba(254, 242, 242, 0.9);
+}
+html.dark .rag-field:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #f87171;
+  background-color: rgba(127, 29, 29, 0.25);
+}
+.rag-error-msg {
+  display: none;
+  color: #dc2626;
+  font-size: 0.75rem;
+  margin-top: 0.25rem;
+}
+html.dark .rag-error-msg {
+  color: #fca5a5;
+}
+.rag-field:is(:user-invalid, .user-invalid-fallback) ~ .rag-error-msg {
+  display: block;
+}
+
+details.med-faq::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+details.med-faq:not([open])::details-content {
+  block-size: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  details.med-faq::details-content {
+    transition: block-size 0.3s ease-in-out, content-visibility 0.3s ease-in-out allow-discrete;
+  }
+}
+details.med-faq > summary {
+  list-style: none;
+}
+details.med-faq > summary::-webkit-details-marker {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+@keyframes ecgdraw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: -100; } }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes hero-heartbeat {
+  0%, 100% { transform: scale(1); }
+  12% { transform: scale(1.024); }
+  22% { transform: scale(1.004); }
+  34% { transform: scale(1.016); }
+  48% { transform: scale(1); }
+}
+@keyframes ecg-pulse {
+  0% { stroke-dashoffset: 160; opacity: 0.78; }
+  50% { opacity: 1; }
+  100% { stroke-dashoffset: -160; opacity: 0.78; }
+}
+@keyframes node-twinkle {
+  0%, 100% { opacity: 0.72; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes hero-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.citizen-chat-shell :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+.citizen-chat-shell p {
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+@media (pointer: coarse) {
+  .citizen-chat-shell :where(button, select, input[type="date"], input[type="number"], input[type="text"]) {
+    min-block-size: 44px;
+  }
 }

@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { unwrap } from '@/lib/api';
-import { useAuthStore } from '@/stores/authStore';
+import { DEV_PROFILE_STORAGE_KEY, useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
 import type { Profile } from '@/types';
 
@@ -13,11 +13,18 @@ export function useUpdateProfile() {
       const currentProfile = useAuthStore.getState().profile;
       if (!currentProfile) throw new Error('Not signed in');
 
-      // If in dev bypass during local testing, update local store directly
+      // If in dev bypass during local testing, update local store and persist overrides locally
       if (import.meta.env.DEV && localStorage.getItem('dev_bypass') === '1') {
-        await new Promise(r => setTimeout(r, 400));
-        useAuthStore.setState({ profile: { ...currentProfile, ...data } as Profile });
-        return { ...currentProfile, ...data } as Profile;
+        const merged = { ...currentProfile, ...data } as Profile;
+        try {
+          const prevRaw = localStorage.getItem(DEV_PROFILE_STORAGE_KEY);
+          const prev = prevRaw ? (JSON.parse(prevRaw) as Record<string, unknown>) : {};
+          localStorage.setItem(DEV_PROFILE_STORAGE_KEY, JSON.stringify({ ...prev, ...data }));
+        } catch {
+          // ignore storage quota errors
+        }
+        useAuthStore.setState({ profile: merged });
+        return merged;
       }
 
       const updated = await unwrap<Profile>(

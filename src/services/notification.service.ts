@@ -9,5 +9,5 @@ export const notificationService = {
   markRead: (id: string) =>
     unwrap(supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id)),
   markAllRead: (uid: string) =>
-    supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', uid).is('read_at', null),
+    unwrap(supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', uid).is('read_at', null)),
 };

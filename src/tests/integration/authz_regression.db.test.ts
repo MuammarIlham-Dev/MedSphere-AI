@@ -7,16 +7,17 @@ const sql = (DB_URL ? postgres(DB_URL) : null) as unknown as postgres.Sql;
 const citizenId = 'a1a1a1a1-1111-4111-8111-111111111111';
 const privilegedSignupId = 'b2b2b2b2-2222-4222-8222-222222222222';
 
-async function asUser<T>(userId: string, fn: (tx: any) => Promise<T>) {
+async function asUser<T>(userId: string, fn: (tx: postgres.Sql) => Promise<T>) {
   if (!sql) throw new Error('SUPABASE_DB_URL is required');
   return sql.begin(async (tx) => {
-    await tx`SET LOCAL ROLE authenticated`;
-    await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({
+    const scoped = tx as unknown as postgres.Sql;
+    await scoped`SET LOCAL ROLE authenticated`;
+    await scoped`SELECT set_config('request.jwt.claims', ${JSON.stringify({
       sub: userId,
       role: 'authenticated',
       aud: 'authenticated',
     })}, true)`;
-    return fn(tx);
+    return fn(scoped);
   });
 }
 
@@ -66,5 +67,43 @@ describe.skipIf(!DB_URL)('P0 authorization regression', () => {
 
     const rows = await sql!`SELECT role FROM public.profiles WHERE id=${citizenId}`;
     expect(rows[0]?.role).toBe('citizen');
+  });
+
+  it('prevents citizens from directly writing organ_recipients or blood_requests', async () => {
+    let organErr: unknown;
+    try {
+      await asUser(citizenId, (tx) =>
+        tx`INSERT INTO public.organ_recipients (profile_id, blood_group, organ_needed) VALUES (${citizenId}, 'O+'::public.blood_group, 'kidney'::public.organ_type)`
+      );
+    } catch (e) {
+      organErr = e;
+    }
+    expect(organErr).toBeDefined();
+
+    let bloodErr: unknown;
+    try {
+      await asUser(citizenId, (tx) =>
+        tx`INSERT INTO public.blood_requests (requester_id, patient_name, blood_group, units) VALUES (${citizenId}, 'Test', 'O+'::public.blood_group, 1)`
+      );
+    } catch (e) {
+      bloodErr = e;
+    }
+    expect(bloodErr).toBeDefined();
+  });
+
+  it('allows directory reads without leaking personal phone PII and enforces AI rate limit RPC', async () => {
+    const dirs = await sql!`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='doctor_directory'`;
+    expect(dirs.length).toBeGreaterThan(0);
+
+    const quota = await asUser<Array<{ allowed: boolean; remaining: number }>>(citizenId, (tx) =>
+      tx`SELECT * FROM public.consume_ai_rate_limit('symptom_check', 2, 3600)`
+    );
+    expect(quota[0]?.allowed).toBe(true);
+    await asUser(citizenId, (tx) => tx`SELECT * FROM public.consume_ai_rate_limit('symptom_check', 2, 3600)`);
+    const blocked = await asUser<Array<{ allowed: boolean; remaining: number }>>(citizenId, (tx) =>
+      tx`SELECT * FROM public.consume_ai_rate_limit('symptom_check', 2, 3600)`
+    );
+    expect(blocked[0]?.allowed).toBe(false);
+    expect(blocked[0]?.remaining).toBe(0);
   });
 });

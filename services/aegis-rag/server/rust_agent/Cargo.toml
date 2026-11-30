@@ -1,0 +1,39 @@
+[package]
+name = "aegis-rag-server"
+version = "0.3.0"
+edition = "2021"
+description = "Strict zero-hallucination polyglot RAG agent server (C17 chunker + C++20 HNSW/BM25 retriever + Rust Axum + PDF/SQLite + LaTeX/DOCX/XLSX/PDF export)"
+
+[dependencies]
+async-trait = "0.1"
+axum = { version = "0.7", features = ["multipart"] }
+base64 = "0.22"
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+candle-transformers = "0.11.1"
+docx-rs = "0.4"
+futures-util = "0.3"
+lopdf = "0.34"
+printpdf = "0.7"
+rayon = "1.12.0"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+rust_xlsxwriter = "0.79"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+tokio = { version = "1.40", features = ["full"] }
+tokio-stream = "0.1"
+tower-http = { version = "0.6", features = ["cors", "trace", "fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.10", features = ["v4"] }
+
+[build-dependencies]
+cc = "1.1"
+
+[profile.release]
+debug = 1
+
+[profile.release.build-override]
+debug = true

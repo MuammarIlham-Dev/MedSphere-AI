@@ -1,15 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageTransition } from '@/components/transitions/PageTransition';
-import { PageHeader, EmptyState } from '@/components/ui/KpiCard';
+import { PageHeader, EmptyState, Skeleton } from '@/components/ui/KpiCard';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import {
-  IoLocationOutline, IoNavigateOutline, IoCheckmarkCircleOutline,
-  IoCloseCircleOutline, IoRadioOutline, IoCarOutline,
+  IoLocationOutline,
+  IoNavigateOutline,
+  IoCheckmarkCircleOutline,
+  IoCloseCircleOutline,
+  IoRadioOutline,
+  IoCarOutline,
+  IoMedkitOutline,
+  IoCallOutline,
+  IoVolumeMuteOutline,
 } from 'react-icons/io5';
 import {
   useDriverDispatchAction,
+  useEmergencyMedicalId,
   useEmergencyStatusAction,
   useMyAmbulance,
   useMyEmergencyDispatches,
@@ -31,16 +39,18 @@ export default function AmbulanceDriverDashboard() {
 
   const offered = (dispatches.data ?? []).filter((d) => d.dispatch_status === 'offered');
   const active = (dispatches.data ?? []).find((d) => d.dispatch_status === 'accepted');
+  const focusEmergencyId = active?.emergency_id ?? offered[0]?.emergency_id;
+  const medicalId = useEmergencyMedicalId(focusEmergencyId);
 
   useEffect(() => () => {
     if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
   }, []);
 
-  const stopTracking = () => {
+  const stopTracking = useCallback(() => {
     if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
     watchRef.current = null;
     setTracking(false);
-  };
+  }, []);
 
   const startTracking = () => {
     if (!ambulance?.ambulance_id || !active) return;
@@ -76,15 +86,16 @@ export default function AmbulanceDriverDashboard() {
     setTracking(true);
   };
 
+  const hasActiveDispatch = Boolean(active);
   useEffect(() => {
-    if (!active) stopTracking();
-  }, [active?.dispatch_id]);
+    if (!hasActiveDispatch) stopTracking();
+  }, [hasActiveDispatch, stopTracking]);
 
   return (
     <PageTransition>
       <PageHeader
         title="Ambulance Response"
-        subtitle="Acknowledge dispatches, advance the mission state, and share live GPS with the response network."
+        subtitle="Acknowledge dispatches, review critical patient Medical ID en route, and share live GPS."
       />
 
       {ambulanceLoading && <Card className="p-6"><p className="text-sm text-muted-foreground">Loading ambulance assignment…</p></Card>}
@@ -208,6 +219,66 @@ export default function AmbulanceDriverDashboard() {
                       )}
                     </div>
                   </div>
+
+                  {/* Paramedic En-Route Patient Emergency Medical ID */}
+                  <div className="mt-4 rounded-xl border border-danger-200 bg-danger-50/50 p-3.5 dark:border-danger-900/60 dark:bg-danger-950/20">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-danger-800 dark:text-danger-200">
+                        <IoMedkitOutline className="h-4 w-4" /> Patient Emergency Medical ID
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {medicalId.data?.silent_mode && (
+                          <Badge tone="warning">
+                            <IoVolumeMuteOutline /> SILENT APPROACH
+                          </Badge>
+                        )}
+                        {medicalId.data?.blood_group && (
+                          <Badge tone="danger">Blood: {medicalId.data.blood_group}</Badge>
+                        )}
+                      </div>
+                    </div>
+                    {medicalId.isLoading && <Skeleton className="h-12 w-full" />}
+                    {!medicalId.isLoading && medicalId.data ? (
+                      <div className="space-y-2 text-xs">
+                        <p className="font-semibold text-slate-900 dark:text-white">
+                          {medicalId.data.full_name} · DHI {medicalId.data.digital_health_id}
+                        </p>
+                        {medicalId.data.emergency_notes && (
+                          <p className="font-medium text-amber-900 dark:text-amber-200">
+                            Patient Note: {medicalId.data.emergency_notes}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-1.5">
+                          {medicalId.data.allergies.length > 0 ? (
+                            medicalId.data.allergies.map((allergy) => (
+                              <Badge key={allergy} tone="danger">ALLERGY: {allergy}</Badge>
+                            ))
+                          ) : (
+                            <Badge tone="neutral">No allergies documented</Badge>
+                          )}
+                          {medicalId.data.chronic_conditions.map((cond) => (
+                            <Badge key={cond} tone="warning">Condition: {cond}</Badge>
+                          ))}
+                        </div>
+                        {medicalId.data.emergency_contacts.length > 0 && (
+                          <div className="flex flex-wrap gap-3 pt-1">
+                            {medicalId.data.emergency_contacts.map((c, idx) => (
+                              <a
+                                key={idx}
+                                href={`tel:${c.phone}`}
+                                className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline dark:text-brand-300"
+                              >
+                                <IoCallOutline /> ICE: {c.name} ({c.relation}) · {c.phone}
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : !medicalId.isLoading ? (
+                      <p className="text-xs text-muted-foreground">Medical ID details unavailable for this incident.</p>
+                    ) : null}
+                  </div>
+
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     <a
                       className="rounded-xl border border-slate-200 p-3 text-sm hover:bg-slate-50 dark:border-white/10 dark:hover:bg-surface-dark-muted"
@@ -218,10 +289,22 @@ export default function AmbulanceDriverDashboard() {
                       <span className="font-semibold">Open pickup location</span>
                       <span className="mt-1 block text-xs text-muted-foreground">{active.emergency_lat.toFixed(5)}, {active.emergency_lng.toFixed(5)}</span>
                     </a>
-                    <div className="rounded-xl border border-slate-200 p-3 text-sm dark:border-white/10">
-                      <span className="font-semibold">Hospital destination</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">{active.hospital_name ?? 'Assigned during response'}</span>
-                    </div>
+                    {active.hospital_name ? (
+                      <a
+                        className="rounded-xl border border-slate-200 p-3 text-sm hover:bg-slate-50 dark:border-white/10 dark:hover:bg-surface-dark-muted"
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(active.hospital_name)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <span className="font-semibold">Navigate to hospital</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">{active.hospital_name}</span>
+                      </a>
+                    ) : (
+                      <div className="rounded-xl border border-slate-200 p-3 text-sm dark:border-white/10">
+                        <span className="font-semibold">Hospital destination</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">Assigned during response</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

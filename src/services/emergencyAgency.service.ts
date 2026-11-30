@@ -14,27 +14,47 @@ export const emergencyAgencyService = {
       supabase.rpc('get_my_emergency_agencies'),
     ),
 
-  myDispatches: () =>
-    unwrap<EmergencyAgencyDispatchView[]>(
+  myDispatches: async (): Promise<EmergencyAgencyDispatchView[]> => {
+    const rows = await unwrap<Array<EmergencyAgencyDispatchView & { dispatch_status?: EmergencyAgencyDispatchView['status'] }>>(
       supabase.rpc('get_my_emergency_agency_dispatches'),
-    ),
+    );
+    return rows.map((row) => ({
+      ...row,
+      status: row.status ?? row.dispatch_status ?? 'offered',
+    }));
+  },
 
-  operatorDispatches: (emergencyId: string) =>
-    unwrap<EmergencyAgencyDispatchView[]>(
+  operatorDispatches: async (emergencyId: string): Promise<EmergencyAgencyDispatchView[]> => {
+    const rows = await unwrap<Array<EmergencyAgencyDispatchView & { dispatch_status?: EmergencyAgencyDispatchView['status'] }>>(
       supabase.rpc('get_emergency_agency_dispatches', { p_emergency_id: emergencyId }),
-    ),
+    );
+    return rows.map((row) => ({
+      ...row,
+      status: row.status ?? row.dispatch_status ?? 'offered',
+    }));
+  },
 
-  myEmergencyResponse: (emergencyId: string) =>
-    unwrap<Array<{
+  myEmergencyResponse: async (emergencyId: string) => {
+    const rows = await unwrap<Array<{
       dispatch_id: string;
       agency_name: string;
       agency_type: 'ems' | 'fire' | 'police' | 'rescue';
-      status: 'offered' | 'acknowledged' | 'en_route' | 'on_scene' | 'completed' | 'declined' | 'timed_out' | 'cancelled';
+      status?: 'offered' | 'acknowledged' | 'en_route' | 'on_scene' | 'completed' | 'declined' | 'timed_out' | 'cancelled';
+      dispatch_status?: 'offered' | 'acknowledged' | 'en_route' | 'on_scene' | 'completed' | 'declined' | 'timed_out' | 'cancelled';
       requested_at: string;
       responded_at: string | null;
     }>>(
       supabase.rpc('get_my_emergency_agency_response', { p_emergency_id: emergencyId }),
-    ),
+    );
+    return rows.map((row) => ({
+      dispatch_id: row.dispatch_id,
+      agency_name: row.agency_name,
+      agency_type: row.agency_type,
+      status: row.status ?? row.dispatch_status ?? 'offered',
+      requested_at: row.requested_at,
+      responded_at: row.responded_at,
+    }));
+  },
 
   dispatchRequired: async (emergencyId: string) => {
     const { data, error } = await supabase.rpc(

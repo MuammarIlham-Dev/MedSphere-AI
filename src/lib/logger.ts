@@ -5,16 +5,16 @@
  */
 
 const PHI_PATTERNS = [
-  // Emails
-  { regex: /[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g, replacement: '[REDACTED_EMAIL]' },
-  // Phone numbers (e.g. +8801..., 01...)
-  { regex: /(\+?[0-9]{1,3}[-.\s]?)?(\(?[0-9]{3}\)?[-.\s]?)?[0-9]{3,4}[-.\s]?[0-9]{4}/g, replacement: '[REDACTED_PHONE]' },
+  // Database connection URLs with credentials (must run before email matching so user:pass@host isn't split)
+  { regex: /postgres(?:ql)?:\/\/[^:\s"']+:[^@\s"']+@[^\s"']+/gi, replacement: 'postgresql://[REDACTED_USER]:[REDACTED_PW]@[REDACTED_HOST]' },
+  // JWTs / Bearer tokens (must run before phone matching so token digits aren't matched as phone numbers)
+  { regex: /Bearer\s+[A-Za-z0-9-_=]+\.[A-Za-z0-9-_=]+\.?[A-Za-z0-9-_.+/=]*/gi, replacement: 'Bearer [REDACTED_TOKEN]' },
   // Digital Health ID (MSH-XXXXXXXXXX)
   { regex: /MSH-[A-Z0-9]{8,12}/gi, replacement: '[REDACTED_HEALTH_ID]' },
-  // JWTs / Bearer tokens
-  { regex: /Bearer\s+[A-Za-z0-9-_=]+\.[A-Za-z0-9-_=]+\.?[A-Za-z0-9-_.+/=]*/gi, replacement: 'Bearer [REDACTED_TOKEN]' },
-  // Database connection URLs with passwords
-  { regex: /postgres(ql)?:\/\/[^:]+:[^@]+@[^\s"']+/gi, replacement: 'postgresql://[REDACTED_USER]:[REDACTED_PW]@[REDACTED_HOST]' },
+  // Emails
+  { regex: /[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g, replacement: '[REDACTED_EMAIL]' },
+  // Phone numbers (Bangladesh mobile/landline and international E.164 / dashed numbers)
+  { regex: /(?:\+?8801[3-9]\d{8}|01[3-9]\d{2}[-.\s]?\d{6}|(?:\+?[0-9]{1,3}[-.\s]?)?(?:\([0-9]{3}\)|[0-9]{3})[-.\s]?[0-9]{3,4}[-.\s]?[0-9]{4})\b/g, replacement: '[REDACTED_PHONE]' },
 ];
 
 export function sanitize(data: unknown): unknown {
@@ -69,8 +69,13 @@ export const logger = {
     const sanitizedError = error ? sanitize(error) : undefined;
     console.error(`[MedSphere ERROR] ${message}`, sanitizedError, ...meta.map(sanitize));
     // Pluggable hook for external APM (e.g., Sentry, OpenTelemetry)
-    if (typeof window !== 'undefined' && (window as any).__MEDSPHERE_TELEMETRY__) {
-      (window as any).__MEDSPHERE_TELEMETRY__.captureException?.(sanitizedError);
+    const telemetryWindow = typeof window !== 'undefined'
+      ? (window as Window & {
+          __MEDSPHERE_TELEMETRY__?: { captureException?: (error: unknown) => void };
+        })
+      : null;
+    if (telemetryWindow?.__MEDSPHERE_TELEMETRY__) {
+      telemetryWindow.__MEDSPHERE_TELEMETRY__.captureException?.(sanitizedError);
     }
   },
 };

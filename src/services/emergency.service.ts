@@ -2,13 +2,33 @@ import { supabase } from '@/lib/supabase';
 import { unwrap, ApiError } from '@/lib/api';
 import { publishEmergencyLocation } from '@/lib/emergencyAbly';
 import { publishEmergencyRealtime } from './emergencyRealtime.service';
-import type { Emergency } from '@/types';
+import { emergencyAgencyService } from './emergencyAgency.service';
+import type { Emergency, EmergencyMedicalId } from '@/types';
 import type {
   AmbulanceDispatchMission,
   EmergencyDispatch,
   EmergencyDispatchCandidate,
   MyAmbulance,
 } from '@/types/emergency';
+
+export type EmergencyWithMeta = Emergency & {
+  silent_mode?: boolean;
+  emergency_notes?: string | null;
+};
+
+export interface VerifiedErHospital {
+  id: string;
+  name: string;
+  city: string | null;
+  phone: string | null;
+  beds_available: number;
+  icu_available: number;
+  emergency_capacity: number;
+  er_diversion?: boolean;
+  trauma_level?: number | null;
+  lat?: number | null;
+  lng?: number | null;
+}
 
 const safeRealtime = (action: Parameters<typeof publishEmergencyRealtime>[0], emergencyId: string) =>
   publishEmergencyRealtime(action, emergencyId).catch(() => undefined);
@@ -26,11 +46,13 @@ export const emergencyService = {
     type?: string;
     address?: string;
     city?: string;
-  }): Promise<Emergency> {
+    silentMode?: boolean;
+    notes?: string;
+  }): Promise<EmergencyWithMeta> {
     const uid = (await supabase.auth.getUser()).data.user?.id;
     if (!uid) throw new ApiError('AUTH', 'Not signed in');
 
-    const emergency = await unwrap<Emergency>(
+    let emergency = await unwrap<EmergencyWithMeta>(
       supabase.rpc('trigger_emergency_sos', {
         p_lat: input.lat,
         p_lng: input.lng,
@@ -40,17 +62,27 @@ export const emergencyService = {
       }),
     );
 
+    if (input.silentMode || input.notes?.trim()) {
+      emergency = await unwrap<EmergencyWithMeta>(
+        supabase.rpc('set_emergency_silent_mode', {
+          p_emergency_id: emergency.id,
+          p_silent: Boolean(input.silentMode),
+          p_notes: input.notes?.trim() || null,
+        }),
+      );
+    }
+
     void safeRealtime('sos_created', emergency.id);
     return emergency;
   },
 
   get: (id: string) =>
-    unwrap<Emergency>(supabase.from('emergencies').select('*').eq('id', id).single()),
+    unwrap<EmergencyWithMeta>(supabase.from('emergencies').select('*').eq('id', id).single()),
 
   myActive: async () => {
     const uid = (await supabase.auth.getUser()).data.user?.id;
     if (!uid) throw new ApiError('AUTH', 'Not signed in');
-    return unwrap<Emergency | null>(
+    return unwrap<EmergencyWithMeta | null>(
       supabase
         .from('emergencies')
         .select('*')
@@ -63,9 +95,43 @@ export const emergencyService = {
   },
 
   listActive: () =>
-    unwrap<Emergency[]>(
+    unwrap<EmergencyWithMeta[]>(
       supabase.rpc('get_emergency_operator_feed'),
     ),
+
+  getEmergencyMedicalId: async (emergencyId: string): Promise<EmergencyMedicalId | null> => {
+    const rows = await unwrap<EmergencyMedicalId[]>(
+      supabase.rpc('get_emergency_medical_id', { p_emergency_id: emergencyId }),
+    );
+    return rows[0] ?? null;
+  },
+
+  cancelMyEmergency: async (emergencyId: string, reason?: string): Promise<EmergencyWithMeta> => {
+    const emergency = await unwrap<EmergencyWithMeta>(
+      supabase.rpc('cancel_my_emergency', {
+        p_emergency_id: emergencyId,
+        p_reason: reason?.trim() || null,
+      }),
+    );
+    void safeRealtime('status_changed', emergency.id);
+    return emergency;
+  },
+
+  setEmergencySilentMode: async (
+    emergencyId: string,
+    silent: boolean,
+    notes?: string,
+  ): Promise<EmergencyWithMeta> => {
+    const emergency = await unwrap<EmergencyWithMeta>(
+      supabase.rpc('set_emergency_silent_mode', {
+        p_emergency_id: emergencyId,
+        p_silent: silent,
+        p_notes: notes?.trim() || null,
+      }),
+    );
+    void safeRealtime('status_changed', emergency.id);
+    return emergency;
+  },
 
   getDispatchCandidates: (emergencyId: string) =>
     unwrap<EmergencyDispatchCandidate[]>(
@@ -88,8 +154,22 @@ export const emergencyService = {
     return dispatch;
   },
 
+  dispatchEmergencyAmbulance: async (emergencyId: string, ambulanceId: string) => {
+    const dispatch = await unwrap<EmergencyDispatch>(
+      supabase.rpc('dispatch_emergency_ambulance', {
+        p_emergency_id: emergencyId,
+        p_ambulance_id: ambulanceId,
+      }),
+    );
+    void safeRealtime('dispatch_offered', emergencyId);
+    return dispatch;
+  },
+
+  triggerEscalation: (emergencyId: string) =>
+    emergencyAgencyService.escalate(emergencyId),
+
   acceptDispatch: async (dispatchId: string) => {
-    const emergency = await unwrap<Emergency>(
+    const emergency = await unwrap<EmergencyWithMeta>(
       supabase.rpc('accept_emergency_dispatch', { p_dispatch_id: dispatchId }),
     );
     void safeRealtime('dispatch_accepted', emergency.id);
@@ -113,7 +193,7 @@ export const emergencyService = {
   },
 
   updateStatus: async (emergencyId: string, status: Emergency['status']) => {
-    const emergency = await unwrap<Emergency>(
+    const emergency = await unwrap<EmergencyWithMeta>(
       supabase.rpc('update_emergency_status', {
         p_emergency_id: emergencyId,
         p_status: status,
@@ -133,17 +213,34 @@ export const emergencyService = {
   publishAmbulanceLocation: async (ambulanceId: string, lat: number, lng: number, persistToDb = false) => {
     await Promise.allSettled([
       publishEmergencyLocation(ambulanceId, lat, lng),
-      ...(persistToDb
-        ? [
-            unwrap(
-              supabase.rpc('update_ambulance_location', {
-                p_ambulance_id: ambulanceId,
-                p_lat: lat,
-                p_lng: lng,
-              }),
-            ),
-          ]
-        : []),
+        ...(persistToDb
+          ? [
+              unwrap(
+                supabase.rpc('update_ambulance_location', {
+                  p_ambulance_id: ambulanceId,
+                  p_lat: lat,
+                  p_lng: lng,
+                }),
+              ),
+            ]
+          : []),
     ]);
   },
+
+  listVerifiedErHospitals: (city?: string) =>
+    unwrap<VerifiedErHospital[]>(supabase.rpc('list_verified_er_hospitals', { p_city: city ?? null })),
+
+  assignEmergencyHospital: async (emergencyId: string, hospitalId: string) => {
+    const emergency = await unwrap<EmergencyWithMeta>(
+      supabase.rpc('assign_emergency_hospital', {
+        p_emergency_id: emergencyId,
+        p_hospital_id: hospitalId,
+      }),
+    );
+    void safeRealtime('status_changed', emergency.id);
+    return emergency;
+  },
+
+  hospitalIncomingEmergencies: () =>
+    unwrap<EmergencyWithMeta[]>(supabase.rpc('get_hospital_incoming_emergencies')),
 };

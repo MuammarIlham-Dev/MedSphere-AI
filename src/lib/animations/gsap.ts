@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 
-export function usePopReveal(delay = 0) {
-  const ref = useRef<any>(null);
+export function usePopReveal<T extends HTMLElement = HTMLDivElement>(delay = 0) {
+  const ref = useRef<T | null>(null);
 
   useLayoutEffect(() => {
     const ctx = gsap.context(() => {
@@ -20,8 +20,8 @@ export function usePopReveal(delay = 0) {
   return ref;
 }
 
-export function useHoverLift() {
-  const ref = useRef<any>(null);
+export function useHoverLift<T extends HTMLElement = HTMLDivElement>() {
+  const ref = useRef<T | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;

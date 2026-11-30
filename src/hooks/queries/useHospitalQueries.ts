@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hospitalService } from '@/services/hospital.service';
 import { useUiStore } from '@/stores/uiStore';
 
@@ -24,26 +24,32 @@ export function useHospitalCities() {
   });
 }
 
-export function useHospitalDepartments() {
+export function useHospitalDepartments(hospitalId?: string) {
   return useQuery({
-    queryKey: ['hospital-departments'],
-    queryFn: hospitalService.getDepartments,
+    queryKey: ['hospital-departments', hospitalId ?? 'all'],
+    queryFn: () => hospitalService.getDepartments(hospitalId),
   });
 }
 
-export function useUpdateCapacity() {
+export function useSetHospitalErStatus() {
   const qc = useQueryClient();
   const toast = useUiStore((s) => s.toast);
-  
   return useMutation({
-    mutationFn: ({ id, beds_available, icu_available }: { id: string, beds_available: number, icu_available: number }) => 
-      hospitalService.updateCapacity(id, beds_available, icu_available),
-    onSuccess: (data) => {
-      qc.invalidateQueries({ queryKey: ['my-hospital'] });
-      toast('success', 'Hospital capacity updated');
+    mutationFn: ({
+      hospitalId,
+      erDiversion,
+      traumaLevel,
+    }: {
+      hospitalId: string;
+      erDiversion: boolean;
+      traumaLevel?: number | null;
+    }) => hospitalService.setHospitalErStatus(hospitalId, erDiversion, traumaLevel),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['my-hospital'] });
+      void qc.invalidateQueries({ queryKey: ['hospitals'] });
+      void qc.invalidateQueries({ queryKey: ['verified-er-hospitals'] });
+      toast('success', 'ER status and trauma level updated');
     },
-    onError: (err) => {
-      toast('error', err.message);
-    }
+    onError: (error: Error) => toast('error', error.message),
   });
 }

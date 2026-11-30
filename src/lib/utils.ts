@@ -24,6 +24,32 @@ export function timeAgo(iso: string): string {
 export const initials = (name: string) =>
   name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
+const DOCTOR_TITLE_PREFIX_RE = /^(?:prof\.?|professor|assoc\.?|asst\.?|dr\.?|brig\.?|col\.?|maj\.?|lt\.?|capt\.?)(?:\s|$)/i;
+const DOCTOR_TITLE_TOKEN_RE = /^(?:prof|professor|assoc|asst|dr|brig|gen|col|maj|lt|capt)\.?$/i;
+
+export function formatDoctorName(name?: string | null): string {
+  const trimmed = name?.trim() ?? '';
+  if (!trimmed) return 'Doctor';
+  return DOCTOR_TITLE_PREFIX_RE.test(trimmed) ? trimmed : `Dr. ${trimmed}`;
+}
+
+export function doctorInitials(name?: string | null): string {
+  const tokens = (name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  let start = 0;
+  while (start < tokens.length && DOCTOR_TITLE_TOKEN_RE.test(tokens[start]!)) {
+    start += 1;
+  }
+
+  const parts = tokens.slice(start);
+  if (parts.length === 0) return 'DR';
+  if (parts.length === 1) return (parts[0]![0] ?? 'D').toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase() || 'DR';
+}
+
 /** Build bookable slots for a date from schedules minus taken start-times. */
 export function generateSlots(
   schedules: DoctorSchedule[],

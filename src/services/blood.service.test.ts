@@ -122,4 +122,40 @@ describe('blood.service', () => {
       p_eligible_after: '2027-01-15',
     });
   });
+
+  it('saves donor profile with one-time last_donation_at and hospital privacy opt-in flags via RPC', async () => {
+    const mockRpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ id: 'd1', blood_group: 'O+', is_eligible: false }], error: null })
+      .mockResolvedValueOnce({ data: { id: 'd1', blood_group: 'O+', last_donation_at: '2026-10-01' }, error: null })
+      .mockResolvedValueOnce({ data: [{ donor_id: 'd1', blood_group: 'O+', share_name: false, share_phone: false }], error: null });
+
+    vi.mocked(supabase.auth.getUser).mockResolvedValueOnce({ data: { user: { id: 'u1' } }, error: null } as never);
+    vi.mocked(supabase.rpc).mockImplementation(mockRpc as never);
+
+    const status = await bloodService.getDonorProfile();
+    expect(status?.blood_group).toBe('O+');
+    expect(mockRpc).toHaveBeenCalledWith('get_my_blood_donor_status');
+
+    await bloodService.saveDonorProfile({
+      blood_group: 'O+',
+      is_available: true,
+      last_donation_at: '2026-10-01',
+      share_name_with_hospitals: true,
+      share_phone_with_hospitals: false,
+    });
+    expect(mockRpc).toHaveBeenCalledWith('save_my_blood_donor_profile', {
+      p_blood_group: 'O+',
+      p_is_available: true,
+      p_last_donation_at: '2026-10-01',
+      p_share_name_with_hospitals: true,
+      p_share_phone_with_hospitals: false,
+    });
+
+    const eligibleList = await bloodService.hospitalEligibleDonors('hosp-1');
+    expect(eligibleList).toHaveLength(1);
+    expect(mockRpc).toHaveBeenCalledWith('get_hospital_eligible_donors', {
+      p_hospital_id: 'hosp-1',
+    });
+  });
 });

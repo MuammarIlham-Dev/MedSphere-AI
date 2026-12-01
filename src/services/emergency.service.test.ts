@@ -157,4 +157,28 @@ describe('emergency.service', () => {
     const updatedSilent = await emergencyService.setEmergencySilentMode('em-2', false, 'Updated note');
     expect(updatedSilent.silent_mode).toBe(false);
   });
+
+  it('normalizes an all-null composite record from get_emergency_operator_dispatch to null', async () => {
+    vi.mocked(supabase.rpc).mockResolvedValueOnce({
+      data: {
+        id: null,
+        emergency_id: null,
+        ambulance_id: null,
+        operator_id: null,
+        driver_id: null,
+        status: null,
+        distance_km: null,
+        offered_at: null,
+        responded_at: null,
+        accepted_at: null,
+        declined_at: null,
+        completed_at: null,
+        created_at: null,
+      },
+      error: null,
+    } as never);
+
+    const current = await emergencyService.getCurrentDispatch('em-3');
+    expect(current).toBeNull();
+  });
 });

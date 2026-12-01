@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { useQuery } from '@tanstack/react-query';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
-import { bloodService } from '@/services/blood.service';
+import { bloodService, type SaveDonorProfileInput } from '@/services/blood.service';
 import { useEffect } from 'react';
 import { useUiStore } from '@/stores/uiStore';
 export function useMyBank() {
@@ -66,12 +66,23 @@ export function useRegisterDonor() {
   const qc = useQueryClient();
   const toast = useUiStore((s) => s.toast);
   return useMutation({
-    mutationFn: bloodService.registerAsDonor,
+    mutationFn: (input: SaveDonorProfileInput) => bloodService.saveDonorProfile(input),
     onSuccess: () => {
       toast('success', 'Donor profile updated');
       void qc.invalidateQueries({ queryKey: ['blood-donor-profile'] });
+      void qc.invalidateQueries({ queryKey: ['blood-broadcasts'] });
+      void qc.invalidateQueries({ queryKey: ['hospital-eligible-donors'] });
     },
     onError: (e) => toast('error', e instanceof Error ? e.message : 'Update failed'),
+  });
+}
+
+export function useHospitalEligibleDonors(hospitalId?: string) {
+  return useQuery({
+    queryKey: ['hospital-eligible-donors', hospitalId],
+    queryFn: () => bloodService.hospitalEligibleDonors(hospitalId!),
+    enabled: !!hospitalId,
+    refetchInterval: 30000,
   });
 }
 

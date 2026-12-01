@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { unwrap } from '@/lib/api';
 import type { BloodBank, BloodInventoryRow, BloodRequest, BloodUnitBag, Urgency, BloodGroup } from '@/types';
+import type { BloodDonorStatus, HospitalEligibleDonor } from '@/types/bloodNetwork';
 
 export interface BloodDonorDeferral {
   id: string;
@@ -32,6 +33,14 @@ export interface BloodDonorMatchRow {
   is_eligible: boolean;
   is_available: boolean;
   profiles?: { full_name?: string | null; city?: string | null; lat?: number | null; lng?: number | null } | null;
+}
+
+export interface SaveDonorProfileInput {
+  blood_group: BloodGroup;
+  is_available: boolean;
+  last_donation_at?: string | null;
+  share_name_with_hospitals?: boolean;
+  share_phone_with_hospitals?: boolean;
 }
 
 export const bloodService = {
@@ -81,12 +90,11 @@ export const bloodService = {
   nearbyBanks: (city: string) =>
     unwrap<BloodBank[]>(supabase.from('blood_banks').select('*').eq('city', city).eq('verification', 'verified')),
 
-  getDonorProfile: async () => {
+  getDonorProfile: async (): Promise<BloodDonorStatus | null> => {
     const uid = (await supabase.auth.getUser()).data.user?.id;
     if (!uid) throw new Error('Not authenticated');
-    const { data, error } = await supabase.from('blood_donors').select('*').eq('profile_id', uid).maybeSingle();
-    if (error) throw error;
-    return data;
+    const rows = await unwrap<BloodDonorStatus[]>(supabase.rpc('get_my_blood_donor_status'));
+    return rows?.[0] ?? null;
   },
 
   registerAsDonor: async (input: { blood_group: BloodGroup; is_available: boolean }) => {
@@ -99,8 +107,24 @@ export const bloodService = {
     }, { onConflict: 'profile_id' }).select().single());
   },
 
+  saveDonorProfile: (input: SaveDonorProfileInput) =>
+    unwrap<BloodDonorStatus>(
+      supabase.rpc('save_my_blood_donor_profile', {
+        p_blood_group: input.blood_group,
+        p_is_available: input.is_available,
+        p_last_donation_at: input.last_donation_at || null,
+        p_share_name_with_hospitals: Boolean(input.share_name_with_hospitals),
+        p_share_phone_with_hospitals: Boolean(input.share_phone_with_hospitals),
+      }),
+    ),
+
   refreshEligibility: () =>
-    unwrap<boolean>(supabase.rpc('refresh_my_blood_donor_eligibility')),
+    unwrap<BloodDonorStatus>(supabase.rpc('refresh_my_blood_donor_eligibility')),
+
+  hospitalEligibleDonors: (hospitalId: string) =>
+    unwrap<HospitalEligibleDonor[]>(
+      supabase.rpc('get_hospital_eligible_donors', { p_hospital_id: hospitalId }),
+    ),
 
   offerDonation: (requestId: string, units = 1) =>
     unwrap(supabase.rpc('offer_blood_donation', { p_request_id: requestId, p_units: units })),
@@ -119,8 +143,6 @@ export const bloodService = {
     unwrap<BloodBankOfferRow[]>(supabase.rpc('get_blood_bank_offers', { p_bank_id: bankId })),
 
   nearbyDonors: (bloodGroup: string, _lat?: number, _lng?: number) => {
-    // Basic implementation: fetch active donors with matching blood group.
-    // Real implementation would use PostGIS or Haversine function via RPC for radius search.
     return unwrap<BloodDonorMatchRow[]>(supabase.from('blood_donors')
       .select('*, profiles(full_name, city, lat, lng)')
       .eq('blood_group', bloodGroup)

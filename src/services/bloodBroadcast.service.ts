@@ -57,6 +57,7 @@ export const bloodBroadcastService = {
     durationMinutes: number;
     donorTargetCount?: number;
     notes?: string;
+    emergencyReason?: string;
   }) => {
     const result = await unwrap<BloodRequest>(
       supabase.rpc('create_hospital_blood_broadcast', {
@@ -70,6 +71,7 @@ export const bloodBroadcastService = {
         p_duration_minutes: input.durationMinutes,
         p_donor_target_count: input.donorTargetCount ?? null,
         p_notes: input.notes?.trim() || null,
+        p_emergency_reason: input.emergencyReason?.trim() || null,
       })
     );
     void publishBloodRealtime(result.id, 'created').catch(() => undefined);

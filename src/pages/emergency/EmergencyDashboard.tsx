@@ -252,9 +252,16 @@ export default function EmergencyDashboard() {
   }, [hasProfile, profileCity, qc, selectedId]);
 
   const selected = emergencies?.find((e) => e.id === selectedId);
+  const isAmbulanceEligible = Boolean(
+    selected && ['medical', 'accident', 'other'].includes(selected.type),
+  );
   const medicalId = useEmergencyMedicalId(selected?.id);
-  const candidates = useEmergencyDispatchCandidates(selectedId);
+  const candidates = useEmergencyDispatchCandidates(isAmbulanceEligible ? selectedId : undefined);
   const currentDispatch = useEmergencyCurrentDispatch(selectedId);
+  const activeDispatch =
+    currentDispatch.data?.id && currentDispatch.data.ambulance_id && currentDispatch.data.status
+      ? currentDispatch.data
+      : null;
   const assignedAmbTrack = useAmbulanceTrack(selected?.assigned_ambulance_id ?? undefined);
   const agencyDispatches = useEmergencyAgencyDispatches(selectedId, profile?.city);
   const dispatchNearest = useDispatchNearest();
@@ -392,27 +399,40 @@ export default function EmergencyDashboard() {
                     {!medicalId.data.silent_mode && medicalId.data.emergency_notes && (
                       <p className="text-slate-600 dark:text-slate-300">Note: {medicalId.data.emergency_notes}</p>
                     )}
-                    <div className="flex flex-wrap gap-1.5">
-                      {medicalId.data.allergies.length > 0 ? (
-                        medicalId.data.allergies.map((a) => (
-                          <Badge key={a} tone="danger">Allergy: {a}</Badge>
-                        ))
-                      ) : (
-                        <Badge tone="neutral">No documented allergies</Badge>
-                      )}
-                      {medicalId.data.chronic_conditions.map((c) => (
-                        <Badge key={c} tone="warning">Condition: {c}</Badge>
-                      ))}
-                    </div>
-                    {medicalId.data.emergency_contacts.length > 0 && (
-                      <div className="pt-1 flex flex-wrap gap-3">
-                        {medicalId.data.emergency_contacts.map((c, idx) => (
-                          <a key={idx} href={`tel:${c.phone}`} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline dark:text-brand-300">
-                            <IoCallOutline /> ICE: {c.name} ({c.phone})
-                          </a>
-                        ))}
-                      </div>
-                    )}
+                    {(() => {
+                      const allergies = Array.isArray(medicalId.data.allergies) ? medicalId.data.allergies : [];
+                      const conditions = Array.isArray(medicalId.data.chronic_conditions)
+                        ? medicalId.data.chronic_conditions
+                        : [];
+                      const contacts = Array.isArray(medicalId.data.emergency_contacts)
+                        ? medicalId.data.emergency_contacts
+                        : [];
+                      return (
+                        <>
+                          <div className="flex flex-wrap gap-1.5">
+                            {allergies.length > 0 ? (
+                              allergies.map((a) => (
+                                <Badge key={a} tone="danger">Allergy: {a}</Badge>
+                              ))
+                            ) : (
+                              <Badge tone="neutral">No documented allergies</Badge>
+                            )}
+                            {conditions.map((c) => (
+                              <Badge key={c} tone="warning">Condition: {c}</Badge>
+                            ))}
+                          </div>
+                          {contacts.length > 0 && (
+                            <div className="pt-1 flex flex-wrap gap-3">
+                              {contacts.map((c, idx) => (
+                                <a key={idx} href={`tel:${c.phone}`} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline dark:text-brand-300">
+                                  <IoCallOutline /> ICE: {c.name} ({c.phone})
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -530,7 +550,7 @@ export default function EmergencyDashboard() {
                         <div className="flex items-center justify-between gap-3">
                           <div>
                             <p className="text-sm font-semibold">{d.agency_name}</p>
-                            <p className="text-xs capitalize text-muted-foreground">{d.agency_type} · {d.distance_km != null ? d.distance_km.toFixed(1) + ' km' : 'distance unknown'}</p>
+                            <p className="text-xs capitalize text-muted-foreground">{d.agency_type} · {d.distance_km != null ? Number(d.distance_km).toFixed(1) + ' km' : 'distance unknown'}</p>
                           </div>
                           <Badge tone={
                             ['acknowledged','en_route','on_scene','completed'].includes(d.status) ? 'success'
@@ -559,23 +579,23 @@ export default function EmergencyDashboard() {
                 </div>
               ) : null}
 
-              {currentDispatch.data && (
+              {activeDispatch && (
                 <div className="rounded-2xl border border-brand-200 p-4 dark:border-brand-900">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <p className="font-semibold">Ambulance {currentDispatch.data.ambulance_id.slice(0,8)}…</p>
+                      <p className="font-semibold">Ambulance {activeDispatch.ambulance_id.slice(0,8)}…</p>
                       <p className="text-xs text-muted-foreground">
-                        {currentDispatch.data.status === 'offered' ? 'Awaiting driver acknowledgement' : 'Driver accepted dispatch'}
-                        {currentDispatch.data.distance_km != null
-                          ? ` · ${Number(currentDispatch.data.distance_km).toFixed(1)} km (~${estimateEtaMinutes(Number(currentDispatch.data.distance_km))} min ETA)`
+                        {activeDispatch.status === 'offered' ? 'Awaiting driver acknowledgement' : 'Driver accepted dispatch'}
+                        {activeDispatch.distance_km != null
+                          ? ` · ${Number(activeDispatch.distance_km).toFixed(1)} km (~${estimateEtaMinutes(Number(activeDispatch.distance_km))} min ETA)`
                           : ''}
                       </p>
                     </div>
-                    <Badge tone={currentDispatch.data.status === 'accepted' ? 'success' : 'warning'}>{currentDispatch.data.status.toUpperCase()}</Badge>
+                    <Badge tone={activeDispatch.status === 'accepted' ? 'success' : 'warning'}>{activeDispatch.status.toUpperCase()}</Badge>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {currentDispatch.data.status === 'offered' && selected.status === 'active' && (
-                      <Button variant="ghost" loading={cancelDispatch.isPending} onClick={() => cancelDispatch.mutate({ dispatchId: currentDispatch.data!.id, emergencyId: selected.id })}>
+                    {activeDispatch.status === 'offered' && selected.status === 'active' && (
+                      <Button variant="ghost" loading={cancelDispatch.isPending} onClick={() => cancelDispatch.mutate({ dispatchId: activeDispatch.id, emergencyId: selected.id })}>
                         <IoCloseCircleOutline className="mr-2" /> Cancel offer
                       </Button>
                     )}
@@ -590,7 +610,7 @@ export default function EmergencyDashboard() {
                 </div>
               )}
 
-              {!currentDispatch.data && selected.status === 'active' && (
+              {!activeDispatch && selected.status === 'active' && isAmbulanceEligible && (
                 <div className="rounded-2xl border border-slate-200 p-4 dark:border-white/10">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold">Available responders (Select unit or auto-offer)</p>
@@ -658,7 +678,7 @@ export default function EmergencyDashboard() {
                 ) : null;
               })()}
 
-              {!currentDispatch.data && ['dispatched','on_scene','transporting'].includes(selected.status) && (
+              {!activeDispatch && ['dispatched','on_scene','transporting'].includes(selected.status) && (
                 <LiveLocation
                   ambulanceId={selected.assigned_ambulance_id}
                   sceneLat={selected.lat}

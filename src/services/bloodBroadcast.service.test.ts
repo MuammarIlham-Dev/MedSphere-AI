@@ -46,13 +46,19 @@ describe('blood broadcast, fulfillment, and realtime services', () => {
       broadcastMode: 'emergency',
       urgency: 'critical',
       durationMinutes: 60,
+      emergencyReason: 'Accident / Trauma',
     });
     await bloodBroadcastService.confirmResponse('resp-1');
     await bloodFulfillmentService.confirmDonorDonation('resp-1', 'bank-1', 1);
 
     expect(supabase.rpc).toHaveBeenCalledWith(
       'create_hospital_blood_broadcast',
-      expect.objectContaining({ p_hospital_id: 'h1', p_patient_name: 'Hasan', p_blood_group: 'A+' }),
+      expect.objectContaining({
+        p_hospital_id: 'h1',
+        p_patient_name: 'Hasan',
+        p_blood_group: 'A+',
+        p_emergency_reason: 'Accident / Trauma',
+      }),
     );
     expect(supabase.rpc).toHaveBeenCalledWith('confirm_broadcast_donor_donation', {
       p_response_id: 'resp-1',

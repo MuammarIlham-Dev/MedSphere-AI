@@ -81,6 +81,7 @@ export function useHospitalBloodBroadcasts(hospitalId?: string) {
       void qc.invalidateQueries({ queryKey: ['hospital-blood-broadcasts', hospitalId] });
       void qc.invalidateQueries({ queryKey: ['hospital-blood-broadcast-responses'] });
       void qc.invalidateQueries({ queryKey: ['blood-request-coverage'] });
+      void qc.invalidateQueries({ queryKey: ['hospital-eligible-donors', hospitalId] });
     };
     Promise.resolve(channel.subscribe('blood:broadcast', onEvent)).catch(() => undefined);
     return () => { Promise.resolve(channel.unsubscribe('blood:broadcast', onEvent)).catch(() => undefined); };
@@ -106,6 +107,7 @@ export function useCreateHospitalBloodBroadcast() {
     onSuccess: (_, v) => {
       toast('success', 'Blood broadcast activated');
       void qc.invalidateQueries({ queryKey: ['hospital-blood-broadcasts', v.hospitalId] });
+      void qc.invalidateQueries({ queryKey: ['hospital-eligible-donors', v.hospitalId] });
     },
     onError: e => toast('error', e instanceof Error ? e.message : 'Unable to activate blood broadcast'),
   });

@@ -6,6 +6,7 @@ import {
   IoCloseOutline,
   IoMenuOutline,
 } from 'react-icons/io5';
+import { BrandLogo } from '@/components/layout/BrandLogo';
 import { Button } from '@/components/ui/Button';
 import { ThemeToggle } from '@/components/ui/ToastHost';
 
@@ -21,32 +22,8 @@ const NAV_LINKS = [
 
 export function MedSphereLogo({ inverted = false }: { inverted?: boolean }) {
   return (
-    <Link to="/" className="group flex items-center gap-3">
-      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#3ad0f9] via-[#1c8fe9] to-[#1755d6] text-white shadow-[0_6px_18px_rgba(14,116,144,0.28)] ring-1 ring-white/25 transition group-hover:-rotate-3 dark:shadow-[0_0_22px_rgba(34,211,238,0.4)]">
-        <svg viewBox="0 0 24 24" className="h-[22px] w-[22px] drop-shadow-[0_0_8px_rgba(255,255,255,0.75)]" aria-hidden="true">
-          <rect x="9.4" y="3.8" width="5.2" height="16.4" rx="1.4" fill="#ffffff" />
-          <rect x="3.8" y="9.4" width="16.4" height="5.2" rx="1.4" fill="#ffffff" />
-        </svg>
-      </div>
-      <div className="leading-none">
-        <div
-          className={`font-display text-[17.5px] font-bold tracking-[-0.02em] transition-colors ${
-            inverted ? 'text-white' : 'text-slate-950 dark:text-white'
-          }`}
-        >
-          MedSphere{' '}
-          <span className={inverted ? 'text-[#4ae8f5]' : 'text-[#0891b2] dark:text-[#4ae8f5]'}>
-            AI
-          </span>
-        </div>
-        <div
-          className={`mt-1 font-sans text-[8.5px] font-medium uppercase tracking-[0.22em] transition-colors ${
-            inverted ? 'text-[#8da7bc]' : 'text-slate-500 dark:text-[#8da7bc]'
-          }`}
-        >
-          Connected Healthcare
-        </div>
-      </div>
+    <Link to="/" className="group inline-flex shrink-0 items-center transition hover:opacity-95">
+      <BrandLogo inverted={inverted} className="group-hover:scale-[1.01]" />
     </Link>
   );
 }

@@ -141,10 +141,12 @@ export const emergencyService = {
       }),
     ),
 
-  getCurrentDispatch: (emergencyId: string) =>
-    unwrap<EmergencyDispatch | null>(
+  getCurrentDispatch: async (emergencyId: string): Promise<EmergencyDispatch | null> => {
+    const data = await unwrap<EmergencyDispatch | null>(
       supabase.rpc('get_emergency_operator_dispatch', { p_emergency_id: emergencyId }),
-    ),
+    );
+    return data?.id && data?.ambulance_id && data?.status ? data : null;
+  },
 
   dispatchNearest: async (emergencyId: string) => {
     const dispatch = await unwrap<EmergencyDispatch>(

@@ -196,4 +196,138 @@ describe('EmergencyDashboard SOS selection', () => {
     });
     expect(await screen.findByText(/Available responders/i)).toBeInTheDocument();
   });
+
+  it('allows resolving a police SOS once Police completes response even if no EMS agency was dispatched', async () => {
+    vi.mocked(emergencyService.listActive).mockResolvedValue([
+      {
+        id: 'em-police-done',
+        reporter_id: 'u-1',
+        type: 'police',
+        status: 'on_scene',
+        lat: 24.3745,
+        lng: 88.6042,
+        address: 'Rajshahi',
+        city: 'Rajshahi',
+        assigned_ambulance_id: null,
+        assigned_hospital_id: null,
+        silent_mode: false,
+        emergency_notes: null,
+        log: [],
+        created_at: '2026-12-01T06:00:00Z',
+        updated_at: '2026-12-01T06:00:00Z',
+        resolved_at: null,
+      },
+    ]);
+    vi.mocked(emergencyService.getCurrentDispatch).mockResolvedValueOnce(null);
+    vi.mocked(emergencyAgencyService.operatorDispatches).mockResolvedValueOnce([
+      {
+        dispatch_id: 'disp-pol-done',
+        emergency_id: 'em-police-done',
+        agency_id: 'ag-pol-1',
+        agency_name: 'Rajshahi Police',
+        agency_type: 'police',
+        status: 'completed',
+        priority: 'critical',
+        distance_km: 1.2,
+        requested_at: '2026-12-01T06:01:00Z',
+        expires_at: '2026-12-01T06:01:45Z',
+        responded_at: '2026-12-01T06:01:20Z',
+        assigned_member_id: 'resp-1',
+        emergency_type: 'police',
+        emergency_status: 'on_scene',
+        emergency_lat: 24.3745,
+        emergency_lng: 88.6042,
+        emergency_address: 'Rajshahi',
+      },
+    ]);
+    vi.mocked(emergencyAgencyService.resolveNonAmbulance).mockResolvedValueOnce({
+      id: 'em-police-done',
+      status: 'resolved',
+    } as never);
+
+    renderDashboard();
+
+    const sosButton = await screen.findByRole('button', { name: /Select SOS-EM-POL/i });
+    fireEvent.click(sosButton);
+
+    const resolveBtn = await screen.findByRole('button', { name: /Resolve agency incident/i });
+    fireEvent.click(resolveBtn);
+
+    await waitFor(() => {
+      expect(emergencyAgencyService.resolveNonAmbulance).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(emergencyAgencyService.resolveNonAmbulance).mock.calls[0]?.[0]).toBe('em-police-done');
+  });
+
+  it('does not show Resolve agency incident while a secondary agency dispatch is still active', async () => {
+    vi.mocked(emergencyService.listActive).mockResolvedValueOnce([
+      {
+        id: 'em-police-wait',
+        reporter_id: 'u-1',
+        type: 'police',
+        status: 'on_scene',
+        lat: 24.3745,
+        lng: 88.6042,
+        address: 'Rajshahi',
+        city: 'Rajshahi',
+        assigned_ambulance_id: null,
+        assigned_hospital_id: null,
+        silent_mode: false,
+        emergency_notes: null,
+        log: [],
+        created_at: '2026-12-01T06:00:00Z',
+        updated_at: '2026-12-01T06:00:00Z',
+        resolved_at: null,
+      },
+    ]);
+    vi.mocked(emergencyService.getCurrentDispatch).mockResolvedValueOnce(null);
+    vi.mocked(emergencyAgencyService.operatorDispatches).mockResolvedValueOnce([
+      {
+        dispatch_id: 'disp-pol-done',
+        emergency_id: 'em-police-wait',
+        agency_id: 'ag-pol-1',
+        agency_name: 'Rajshahi Police',
+        agency_type: 'police',
+        status: 'completed',
+        priority: 'critical',
+        distance_km: 1.2,
+        requested_at: '2026-12-01T06:01:00Z',
+        expires_at: '2026-12-01T06:01:45Z',
+        responded_at: '2026-12-01T06:01:20Z',
+        assigned_member_id: 'resp-1',
+        emergency_type: 'police',
+        emergency_status: 'on_scene',
+        emergency_lat: 24.3745,
+        emergency_lng: 88.6042,
+        emergency_address: 'Rajshahi',
+      },
+      {
+        dispatch_id: 'disp-ems-offered',
+        emergency_id: 'em-police-wait',
+        agency_id: 'ag-ems-1',
+        agency_name: 'Rajshahi EMS',
+        agency_type: 'ems',
+        status: 'offered',
+        priority: 'critical',
+        distance_km: 2.0,
+        requested_at: '2026-12-01T06:01:00Z',
+        expires_at: '2026-12-01T06:01:45Z',
+        responded_at: null,
+        assigned_member_id: null,
+        emergency_type: 'police',
+        emergency_status: 'on_scene',
+        emergency_lat: 24.3745,
+        emergency_lng: 88.6042,
+        emergency_address: 'Rajshahi',
+      },
+    ]);
+
+    renderDashboard();
+
+    const sosButton = await screen.findByRole('button', { name: /Select SOS-EM-POL/i });
+    fireEvent.click(sosButton);
+
+    expect(await screen.findByText('Rajshahi EMS')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Resolve agency incident/i })).not.toBeInTheDocument();
+  });
 });

@@ -102,8 +102,13 @@ export function useDispatchRequiredEmergencyAgencies() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: emergencyAgencyService.dispatchRequired,
-    onSuccess: (_rows, emergencyId) => {
-      toast('success', 'Required emergency agencies have been dispatched.');
+    onSuccess: (rows, emergencyId) => {
+      toast(
+        rows.length > 0 ? 'success' : 'info',
+        rows.length > 0
+          ? `Dispatched ${rows.length} emergency ${rows.length === 1 ? 'agency' : 'agencies'}.`
+          : 'No additional eligible emergency agencies matched this incident.',
+      );
       void qc.invalidateQueries({ queryKey: ['emergency-agency-dispatches', emergencyId] });
       void qc.invalidateQueries({ queryKey: ['active-emergencies'] });
     },

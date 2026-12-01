@@ -63,4 +63,15 @@ describe('emergencyAgency.service', () => {
     expect(publishEmergencyRealtime).toHaveBeenCalledWith('agency_dispatch_declined', 'em-1', 'disp-1');
     expect(publishEmergencyRealtime).toHaveBeenCalledWith('agency_dispatch_cancelled', 'em-1', 'disp-1');
   });
+
+  it('throws an Error instance with the backend message when dispatchRequired RPC fails', async () => {
+    vi.mocked(supabase.rpc).mockResolvedValueOnce({
+      data: null,
+      error: { code: '42702', message: 'column reference "agency_type" is ambiguous' },
+    } as never);
+
+    const promise = emergencyAgencyService.dispatchRequired('em-1');
+    await expect(promise).rejects.toBeInstanceOf(Error);
+    await expect(promise).rejects.toThrow('column reference "agency_type" is ambiguous');
+  });
 });

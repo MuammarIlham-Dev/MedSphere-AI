@@ -40,6 +40,7 @@ import {
 } from '@/lib/offlineMedicalId';
 
 const STEPS = ['active', 'dispatched', 'on_scene', 'transporting', 'arrived', 'resolved'] as const;
+const AGENCY_STEPS = ['active', 'dispatched', 'on_scene', 'resolved'] as const;
 
 const SCENARIOS = [
   { value: 'medical', label: 'Medical', icon: IoMedkitOutline, hint: 'Illness, injury, urgent medical help' },
@@ -278,7 +279,24 @@ export default function EmergencySOS() {
     return () => window.clearTimeout(id);
   }, [crashCountdown, emergency, triggerWithScenario]);
 
-  const currentStep = emergency ? STEPS.indexOf(emergency.status as (typeof STEPS)[number]) : -1;
+  const agencyItems = useMemo(() => agencyResponse.data ?? [], [agencyResponse.data]);
+  const isNonAmbulanceIncident = Boolean(
+    emergency && ['fire', 'police'].includes(emergency.type) && !emergency.assigned_ambulance_id,
+  );
+  const activeSteps: readonly string[] = isNonAmbulanceIncident ? AGENCY_STEPS : STEPS;
+  const hasCommittedAgency = agencyItems.some((item) =>
+    ['acknowledged', 'en_route', 'on_scene', 'completed'].includes(item.status),
+  );
+  const derivedAgencyStatus: 'dispatched' | 'on_scene' | null = agencyItems.some((item) =>
+    ['on_scene', 'completed'].includes(item.status),
+  )
+    ? 'on_scene'
+    : agencyItems.some((item) => ['acknowledged', 'en_route'].includes(item.status))
+      ? 'dispatched'
+      : null;
+  const emergencyStep = emergency ? activeSteps.indexOf(emergency.status) : -1;
+  const agencyStep = derivedAgencyStatus ? activeSteps.indexOf(derivedAgencyStatus) : -1;
+  const currentStep = Math.max(emergencyStep, agencyStep);
   const locationAge = ambulanceLocation
     ? Math.max(0, Math.floor((now - Date.parse(ambulanceLocation.at)) / 1000))
     : null;
@@ -643,7 +661,7 @@ export default function EmergencySOS() {
                   </p>
                 </div>
 
-                {emergency.status === 'active' && (
+                {emergency.status === 'active' && !hasCommittedAgency && (
                   <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
                     {!confirmCancel ? (
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -694,9 +712,13 @@ export default function EmergencySOS() {
                   </div>
                 )}
 
-                <ol className="space-y-4">
-                  {STEPS.map((step, i) => (
-                    <li key={step} className="flex items-center gap-3">
+                <ol aria-label="Emergency response steps" className="space-y-4">
+                  {activeSteps.map((step, i) => (
+                    <li
+                      key={step}
+                      data-step-complete={i <= currentStep ? 'true' : 'false'}
+                      className="flex items-center gap-3"
+                    >
                       <span className={cn(
                         'flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold',
                         i <= currentStep ? 'bg-success text-white' : 'bg-slate-100 text-slate-400 dark:bg-surface-dark-muted',

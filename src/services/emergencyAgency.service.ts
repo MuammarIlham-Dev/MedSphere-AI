@@ -57,13 +57,11 @@ export const emergencyAgencyService = {
   },
 
   dispatchRequired: async (emergencyId: string) => {
-    const { data, error } = await supabase.rpc(
-      'dispatch_required_emergency_agencies',
-      { p_emergency_id: emergencyId },
+    const data = await unwrap<EmergencyAgencyDispatch[] | null>(
+      supabase.rpc('dispatch_required_emergency_agencies', { p_emergency_id: emergencyId }),
     );
-    if (error) throw error;
     void publishEmergencyRealtime('agency_dispatches_changed', emergencyId).catch(() => undefined);
-    return (data ?? []) as EmergencyAgencyDispatch[];
+    return data ?? [];
   },
 
   escalate: async (emergencyId: string) => {

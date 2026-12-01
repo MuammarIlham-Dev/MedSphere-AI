@@ -272,4 +272,48 @@ describe('HospitalDirectory, DoctorCard, and BookingModal Track 4 enhancements',
     expect(screen.getByRole('alert')).toHaveTextContent('authentication required');
     expect(screen.queryByText(/Doctor is not available for/i)).not.toBeInTheDocument();
   });
+
+  it('uses gender-matched default avatars when missing and falls back cleanly on broken avatar URLs', () => {
+    const client = createTestClient();
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <DoctorCard doctor={{ ...freeDoctor, gender: 'female', avatar_url: null, full_name: 'Dr. Nusrat Jahan' }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByAltText('Dr. Nusrat Jahan')).toHaveAttribute('src', '/avatars/doctor_female.jpg');
+
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <DoctorCard doctor={{ ...freeDoctor, gender: 'male', avatar_url: '' }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByAltText('Dr. Arif Karim')).toHaveAttribute('src', '/avatars/doctor_male.jpg');
+
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <DoctorCard doctor={{ ...freeDoctor, gender: 'male', avatar_url: '/avatars/missing.jpg' }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const img = screen.getByAltText('Dr. Arif Karim');
+    expect(img).toHaveAttribute('src', '/avatars/missing.jpg');
+
+    fireEvent.error(img);
+    expect(screen.getByAltText('Dr. Arif Karim')).toHaveAttribute('src', '/avatars/doctor_male.jpg');
+
+    fireEvent.error(screen.getByAltText('Dr. Arif Karim'));
+    expect(screen.getByAltText('Dr. Arif Karim')).toHaveAttribute('src', '/doctor-avatar.jpg');
+
+    fireEvent.error(screen.getByAltText('Dr. Arif Karim'));
+    expect(screen.queryByAltText('Dr. Arif Karim')).not.toBeInTheDocument();
+    expect(screen.getByText('AK')).toBeInTheDocument();
+  });
 });

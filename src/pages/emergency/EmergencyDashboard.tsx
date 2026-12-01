@@ -521,7 +521,7 @@ export default function EmergencyDashboard() {
                       <p className="text-xs text-muted-foreground">Fire, Police, Rescue and EMS agency routing &amp; expiry escalation.</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {selected.status === 'active' && selected.type !== 'medical' && (
+                      {['active', 'dispatched', 'on_scene'].includes(selected.status) && selected.type !== 'medical' && (
                         <Button
                           size="sm"
                           loading={dispatchAgencies.isPending}
@@ -660,13 +660,18 @@ export default function EmergencyDashboard() {
               )}
 
               {(() => {
-                const required = selected.type === 'fire' ? ['fire','ems'] : selected.type === 'police' ? ['police','ems'] : [];
-                const latest = new Map<string, string>();
-                for (const row of agencyDispatches.data ?? []) latest.set(row.agency_type, row.status);
-                const ready = selected.status === 'active'
+                const primaryType = selected.type === 'fire' ? 'fire' : selected.type === 'police' ? 'police' : null;
+                const dispatches = agencyDispatches.data ?? [];
+                const primaryCompleted = primaryType !== null && dispatches.some(
+                  (row) => row.agency_type === primaryType && row.status === 'completed',
+                );
+                const hasInFlightAgency = dispatches.some((row) =>
+                  ['offered', 'acknowledged', 'en_route', 'on_scene'].includes(row.status),
+                );
+                const ready = ['active', 'dispatched', 'on_scene'].includes(selected.status)
                   && !selected.assigned_ambulance_id
-                  && required.length > 0
-                  && required.every((type) => latest.get(type) === 'completed');
+                  && primaryCompleted
+                  && !hasInFlightAgency;
                 return ready ? (
                   <Button
                     className="w-full"

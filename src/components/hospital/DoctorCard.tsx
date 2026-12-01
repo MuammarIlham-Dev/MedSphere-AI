@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CalendarDays,
   MapPin,
@@ -71,6 +71,12 @@ interface DoctorCardProps {
   initialTriageSummary?: string;
 }
 
+function getDefaultDoctorAvatar(gender: string | null | undefined): string {
+  return gender?.trim().toLowerCase() === 'female'
+    ? '/avatars/doctor_female.jpg'
+    : '/avatars/doctor_male.jpg';
+}
+
 function getConsultModeLabel(doctor: SupabaseDoctor): string {
   const hasClinic = doctor.clinic_enabled;
   const hasVideo = doctor.video_enabled;
@@ -85,8 +91,15 @@ export function DoctorCard({ doctor, style, initialReferralId, initialTriageSumm
   const { t } = useI18n();
   const [isBookingOpen, setIsBookingOpen] = useState(false);
   const [reviewsOpen, setReviewsOpen] = useState(false);
+  const fallbackAvatar = getDefaultDoctorAvatar(doctor.gender);
+  const primaryAvatar = doctor.avatar_url?.trim() || fallbackAvatar;
+  const [avatarSrc, setAvatarSrc] = useState(primaryAvatar);
   const [imgFailed, setImgFailed] = useState(false);
-  const avatarSrc = doctor.avatar_url ?? '/doctor-avatar.jpg';
+
+  useEffect(() => {
+    setAvatarSrc(primaryAvatar);
+    setImgFailed(false);
+  }, [primaryAvatar]);
 
   const reviewsQuery = useQuery({
     queryKey: ['doctor-public-reviews', doctor.id],
@@ -130,7 +143,15 @@ export function DoctorCard({ doctor, style, initialReferralId, initialTriageSumm
             alt={doctor.full_name}
             className="w-full h-full object-cover object-top"
             loading="lazy"
-            onError={() => setImgFailed(true)}
+            onError={() => {
+              if (avatarSrc !== fallbackAvatar && avatarSrc !== '/doctor-avatar.jpg') {
+                setAvatarSrc(fallbackAvatar);
+              } else if (avatarSrc === fallbackAvatar && fallbackAvatar !== '/doctor-avatar.jpg') {
+                setAvatarSrc('/doctor-avatar.jpg');
+              } else {
+                setImgFailed(true);
+              }
+            }}
           />
         ) : (
           <span className="flex h-full w-full items-center justify-center text-3xl font-bold text-slate-400 bg-slate-100 dark:bg-slate-800">

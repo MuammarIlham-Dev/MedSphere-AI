@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/Input';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -23,9 +23,8 @@ const CITIZEN_CITIES = [
 
 const schema = z.object({
   full_name: z.string().min(2, 'Enter your full name'),
-  email: z.string().email(),
-  password: z.string().min(10, 'Minimum 10 characters')
-    .regex(/[A-Z]/, 'Add an uppercase letter').regex(/[0-9]/, 'Add a number'),
+  email: z.string().email('Enter a valid email'),
+  password: z.string().min(6, 'Minimum 6 characters'),
   role: z.enum(['citizen', 'doctor', 'hospital', 'laboratory', 'pharmacy', 'blood_bank', 'volunteer']),
   dob: z.string().optional(),
   gender: z.enum(['', 'male', 'female', 'other']).optional(),
@@ -37,10 +36,13 @@ const STAFF_ROLES = new Set(['doctor', 'hospital', 'laboratory', 'pharmacy', 'bl
 
 export default function Register() {
   const [captcha, setCaptcha] = useState<string>();
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const navigate = useNavigate();
   const toast = useUiStore((s) => s.toast);
+  const onCaptchaVerify = useCallback((token: string) => setCaptcha(token || undefined), []);
   const { register, handleSubmit, watch, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: { role: 'citizen', dob: '', gender: '', city: '' },
@@ -49,6 +51,8 @@ export default function Register() {
 
   const onSubmit = async (values: Form) => {
     setBusy(true);
+    setAuthError(null);
+    const trimmedEmail = values.email.trim();
     const hasDemographics =
       values.role === 'citizen' &&
       Boolean(values.dob?.trim() || values.gender || values.city?.trim());
@@ -61,22 +65,27 @@ export default function Register() {
       : undefined;
     const { error } = demographics
       ? await authService.signUpEmail(
-          values.email,
+          trimmedEmail,
           values.password,
-          values.full_name,
+          values.full_name.trim(),
           values.role,
           captcha,
           demographics,
         )
       : await authService.signUpEmail(
-          values.email,
+          trimmedEmail,
           values.password,
-          values.full_name,
+          values.full_name.trim(),
           values.role,
           captcha,
         );
     setBusy(false);
-    if (error) return toast('error', error.message);
+    if (error) {
+      setCaptcha(undefined);
+      setTurnstileResetKey((k) => k + 1);
+      setAuthError(error.message);
+      return toast('error', error.message);
+    }
     setDone(true);
   };
 
@@ -101,9 +110,48 @@ export default function Register() {
         <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
         <p className="mt-1 text-sm text-slate-500">Your Digital Health ID is generated automatically.</p>
         <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
-          <Input id="full_name" label="Full name" error={errors.full_name?.message} {...register('full_name')} />
-          <Input id="email" label="Email" type="email" error={errors.email?.message} {...register('email')} />
-          <Input id="password" label="Password" type="password" error={errors.password?.message} {...register('password')} />
+          {authError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger"
+            >
+              {authError}
+            </div>
+          )}
+          <Input
+            id="full_name"
+            label="Full name"
+            autoComplete="name"
+            required
+            error={errors.full_name?.message}
+            {...register('full_name')}
+          />
+          <Input
+            id="email"
+            label="Email"
+            type="email"
+            autoComplete="username"
+            spellCheck={false}
+            required
+            error={errors.email?.message}
+            {...register('email')}
+          />
+          <div className="space-y-1">
+            <Input
+              id="password"
+              label="Password"
+              type="password"
+              autoComplete="new-password"
+              minLength={6}
+              required
+              aria-describedby="password-hint"
+              error={errors.password?.message}
+              {...register('password')}
+            />
+            <p id="password-hint" className="text-xs text-slate-500 dark:text-slate-400">
+              Minimum 6 characters.
+            </p>
+          </div>
           <Select id="role" label="I am joining as" error={errors.role?.message} {...register('role')}>
             <option value="citizen">Citizen</option>
             <option value="doctor">Doctor (requires verification)</option>
@@ -141,7 +189,7 @@ export default function Register() {
               Professional signup is a request only. Your account remains a citizen until an administrator provisions the requested operational role and completes verification.
             </p>
           )}
-          <Turnstile onVerify={setCaptcha} />
+          <Turnstile onVerify={onCaptchaVerify} resetKey={turnstileResetKey} />
           <Button type="submit" className="w-full" loading={busy}>Create account</Button>
         </form>
         <p className="mt-5 text-center text-sm text-slate-500">

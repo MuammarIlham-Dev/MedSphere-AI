@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Tabs } from '@/components/ui/Tabs';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -39,11 +39,16 @@ export default function Login() {
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState('');
   const [captcha, setCaptcha] = useState<string>();
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
+  const [resendingConfirmation, setResendingConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useUiStore((s) => s.toast);
   const init = useAuthStore((s) => s.init);
+  const onCaptchaVerify = useCallback((token: string) => setCaptcha(token || undefined), []);
 
   const from = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
   const redirectTarget =
@@ -69,10 +74,40 @@ export default function Login() {
 
   const onEmail = async (values: EmailForm) => {
     setBusy(true);
-    const { error } = await authService.signInEmail(values.email, values.password, captcha);
+    setAuthError(null);
+    setUnconfirmedEmail(null);
+    const trimmedEmail = values.email.trim();
+    const { error } = await authService.signInEmail(trimmedEmail, values.password, captcha);
     setBusy(false);
-    if (error) return toast('error', error.message);
+    if (error) {
+      setCaptcha(undefined);
+      setTurnstileResetKey((k) => k + 1);
+      const isUnconfirmed = /email not confirmed/i.test(error.message);
+      const isInvalidCreds = /invalid login credentials/i.test(error.message);
+      const message = isUnconfirmed
+        ? 'Please confirm your email address before signing in. Check your inbox or spam folder.'
+        : isInvalidCreds
+          ? 'Invalid email or password. Use the eye icon to verify your password or reset it below.'
+          : error.message;
+      setUnconfirmedEmail(isUnconfirmed ? trimmedEmail : null);
+      setAuthError(message);
+      toast('error', message);
+      return;
+    }
     await afterPrimaryAuth();
+  };
+
+  const onResendConfirmation = async () => {
+    if (!unconfirmedEmail) return;
+    setResendingConfirmation(true);
+    const { error } = await authService.resendConfirmationEmail(unconfirmedEmail);
+    setResendingConfirmation(false);
+    if (error) {
+      toast('error', error.message);
+      setAuthError(error.message);
+      return;
+    }
+    toast('success', `Confirmation link sent to ${unconfirmedEmail}.`);
   };
 
   const onRequestReset = async () => {
@@ -172,25 +207,73 @@ export default function Login() {
                 {redirectNotice}
               </div>
             )}
-            <div className="mt-6"><Tabs tabs={[{ id: 'email', label: 'Email' }, { id: 'phone', label: 'Phone OTP' }]} active={mode} onChange={setMode} /></div>
+            <div className="mt-6">
+              <Tabs
+                tabs={[{ id: 'email', label: 'Email' }, { id: 'phone', label: 'Phone OTP' }]}
+                active={mode}
+                onChange={(nextMode) => {
+                  setMode(nextMode);
+                  setAuthError(null);
+                  setUnconfirmedEmail(null);
+                }}
+              />
+            </div>
+
+            {authError && (
+              <div
+                role="alert"
+                className="mt-4 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger"
+              >
+                <p>{authError}</p>
+                {unconfirmedEmail && (
+                  <button
+                    type="button"
+                    disabled={resendingConfirmation}
+                    onClick={() => void onResendConfirmation()}
+                    className="mt-1.5 inline-flex font-semibold underline hover:no-underline disabled:opacity-60"
+                  >
+                    {resendingConfirmation ? 'Sending confirmation email…' : 'Resend confirmation email'}
+                  </button>
+                )}
+              </div>
+            )}
 
             {mode === 'email' ? (
               <form onSubmit={handleSubmit(onEmail)} className="mt-5 space-y-4" noValidate>
-                <Input id="email" label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
-                <Input id="password" label="Password" type="password" autoComplete="current-password" error={errors.password?.message} {...register('password')} />
+                <Input
+                  id="email"
+                  label="Email"
+                  type="email"
+                  autoComplete="username"
+                  spellCheck={false}
+                  required
+                  error={errors.email?.message}
+                  {...register('email')}
+                />
+                <Input
+                  id="password"
+                  label="Password"
+                  type="password"
+                  autoComplete="current-password"
+                  minLength={6}
+                  required
+                  error={errors.password?.message}
+                  {...register('password')}
+                />
                 <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={() => {
                       setResetMode(true);
                       setResetSent(false);
+                      setAuthError(null);
                     }}
                     className="text-xs font-medium text-brand-600 hover:underline"
                   >
                     Forgot password?
                   </button>
                 </div>
-                <Turnstile onVerify={setCaptcha} />
+                <Turnstile onVerify={onCaptchaVerify} resetKey={turnstileResetKey} />
                 <Button type="submit" className="w-full" loading={busy}>Sign in</Button>
               </form>
             ) : (
@@ -198,12 +281,18 @@ export default function Login() {
                 {!otpSent ? (
                   <>
                     <Input id="phone" label="Phone (E.164)" placeholder="+8801XXXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                    <Turnstile onVerify={setCaptcha} />
+                    <Turnstile onVerify={onCaptchaVerify} resetKey={turnstileResetKey} />
                     <Button className="w-full" loading={busy} onClick={async () => {
                       setBusy(true);
+                      setAuthError(null);
                       const { error } = await authService.sendPhoneOtp(phone, captcha);
                       setBusy(false);
-                      if (error) return toast('error', error.message);
+                      if (error) {
+                        setCaptcha(undefined);
+                        setTurnstileResetKey((k) => k + 1);
+                        setAuthError(error.message);
+                        return toast('error', error.message);
+                      }
                       setOtpSent(true);
                     }}>Send OTP</Button>
                   </>
@@ -212,9 +301,13 @@ export default function Login() {
                     <Input id="otp" label="6-digit code" inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} />
                     <Button className="w-full" loading={busy} onClick={async () => {
                       setBusy(true);
+                      setAuthError(null);
                       const { error } = await authService.verifyPhoneOtp(phone, otp);
                       setBusy(false);
-                      if (error) return toast('error', error.message);
+                      if (error) {
+                        setAuthError(error.message);
+                        return toast('error', error.message);
+                      }
                       await afterPrimaryAuth();
                     }}>Verify & sign in</Button>
                   </>
@@ -225,7 +318,18 @@ export default function Login() {
             <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
               <span className="h-px flex-1 bg-slate-200 dark:bg-white/10" /> or <span className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
             </div>
-            <Button variant="secondary" className="w-full" onClick={() => void authService.signInGoogle()}>
+            <Button
+              variant="secondary"
+              className="w-full"
+              onClick={async () => {
+                setAuthError(null);
+                const { error } = await authService.signInGoogle();
+                if (error) {
+                  setAuthError(error.message);
+                  toast('error', error.message);
+                }
+              }}
+            >
               <FcGoogle className="h-5 w-5" /> Continue with Google
             </Button>
             <p className="mt-5 text-center text-sm text-slate-500">

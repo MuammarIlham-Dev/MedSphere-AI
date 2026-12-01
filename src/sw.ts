@@ -86,6 +86,7 @@ sw.addEventListener('activate', (event) => {
 
 sw.addEventListener('fetch', (event) => {
   const { request } = event;
+  if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') return;
 
   if (request.mode === 'navigate') {
     event.respondWith(
@@ -93,9 +94,13 @@ sw.addEventListener('fetch', (event) => {
         try {
           return await fetch(request);
         } catch {
-          const cache = await sw.caches.open(PRECACHE_NAME);
-          const cachedOffline = await cache.match('/offline.html');
-          return cachedOffline ?? Response.error();
+          try {
+            const cache = await sw.caches.open(PRECACHE_NAME);
+            const cachedOffline = await cache.match('/offline.html');
+            return cachedOffline ?? Response.error();
+          } catch {
+            return Response.error();
+          }
         }
       })(),
     );
@@ -109,10 +114,14 @@ sw.addEventListener('fetch', (event) => {
   // Serve precached static assets cleanly while never caching runtime API/PHI data.
   event.respondWith(
     (async () => {
-      const cache = await sw.caches.open(PRECACHE_NAME);
-      const cached = await cache.match(request);
-      if (cached) return cached;
-      return fetch(request);
+      try {
+        const cache = await sw.caches.open(PRECACHE_NAME);
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        return await fetch(request);
+      } catch {
+        return Response.error();
+      }
     })(),
   );
 });

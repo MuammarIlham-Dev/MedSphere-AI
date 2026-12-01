@@ -7,6 +7,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FullPageLoader } from '@/components/ui/Spinner';
 import { AppShell } from '@/components/layout/AppShell';
 import { ProtectedRoute, RoleGate } from '@/components/auth/ProtectedRoute';
+import { ToastHost } from '@/components/ui/ToastHost';
 import { useAuthStore } from '@/stores/authStore';
 import { DevRoleSwitcher } from '@/components/dev/DevRoleSwitcher';
 
@@ -114,6 +115,7 @@ export default function App() {
               <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            <ToastHost />
           </BrowserRouter>
         </I18nProvider>
       </QueryClientProvider>

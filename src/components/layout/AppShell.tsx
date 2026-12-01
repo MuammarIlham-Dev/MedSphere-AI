@@ -1,6 +1,5 @@
 import { ThemeToggle } from '@/components/ui/ToastHost';
 import type { ReactNode } from 'react';
-import { ToastHost } from '@/components/ui/ToastHost';
 import { NavLink, Outlet, useNavigate, Link } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -347,7 +346,6 @@ export function AppShell() {
         </main>
       </div>
       <MobileBottomNav />
-      <ToastHost />
     </div>
   );
 }

@@ -79,7 +79,7 @@ describe('Register page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
-    await waitFor(() => {
+      await waitFor(() => {
       expect(authService.signUpEmail).toHaveBeenCalledWith(
         'nadia@example.com',
         'StrongPass1',
@@ -89,5 +89,65 @@ describe('Register page', () => {
         { dob: '1997-04-12', gender: 'female', city: 'Rajshahi' },
       );
     });
+  });
+
+  it('requires minimum 6 characters for registration password and supports eye toggle', async () => {
+    vi.mocked(authService.signUpEmail).mockResolvedValueOnce({ data: {}, error: null } as never);
+
+    render(
+      <MemoryRouter>
+        <Register />
+      </MemoryRouter>,
+    );
+
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
+    const toggleBtn = screen.getByRole('button', { name: 'Show password' });
+    expect(passwordInput.type).toBe('password');
+    fireEvent.click(toggleBtn);
+    expect(passwordInput.type).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(passwordInput.type).toBe('password');
+
+    fireEvent.input(screen.getByLabelText('Full name'), { target: { value: 'Galib Hasan' } });
+    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'galib@example.com' } });
+    fireEvent.input(passwordInput, { target: { value: '12345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByText('Minimum 6 characters')).toBeInTheDocument();
+    expect(authService.signUpEmail).not.toHaveBeenCalled();
+
+    fireEvent.input(passwordInput, { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() => {
+      expect(authService.signUpEmail).toHaveBeenCalledWith(
+        'galib@example.com',
+        '123456',
+        'Galib Hasan',
+        'citizen',
+        undefined,
+      );
+    });
+  });
+
+  it('shows inline error alert when registration fails', async () => {
+    vi.mocked(authService.signUpEmail).mockResolvedValueOnce({
+      data: { user: null, session: null },
+      error: { message: 'User already registered' },
+    } as never);
+
+    render(
+      <MemoryRouter>
+        <Register />
+      </MemoryRouter>,
+    );
+
+    fireEvent.input(screen.getByLabelText('Full name'), { target: { value: 'Galib Hasan' } });
+    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'galib@example.com' } });
+    fireEvent.input(screen.getByLabelText('Password'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('User already registered');
+    expect(mockToast).toHaveBeenCalledWith('error', 'User already registered');
   });
 });

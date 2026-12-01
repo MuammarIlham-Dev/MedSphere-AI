@@ -32,6 +32,13 @@ export const authService = {
   signInGoogle: () =>
     supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/app` } }),
 
+  resendConfirmationEmail: (email: string) =>
+    supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: window.location.origin },
+    }),
+
   sendPhoneOtp: (phone: string, captchaToken?: string) =>
     supabase.auth.signInWithOtp({ phone, options: { captchaToken } }),
 
